@@ -133,3 +133,10 @@ test('legal pages: privacy and terms have the same sections in Indonesian and En
   }
   assert.ok(privacy.en.sections.some(s => /TikTok/.test(s.h)) && privacy.id.sections.some(s => /TikTok/.test(s.h)));
 });
+
+test('home shows when each connection was last checked and flags a failed check', () => {
+  const v = views({ instagram: { connected: true, username: 'v' }, health: { instagram: { ok: false, error: 'x', checkedAt: '2030-01-01T00:00:00Z' } } });
+  const html = v.homePage();
+  assert.match(html, /Check failed/); assert.match(html, /Checked /); assert.match(html, /data-action="health-check"/);
+  assert.doesNotMatch(views({ instagram: { connected: true }, role: 'editor' }).homePage(), /health-check/, 'only owners and admins can run it');
+});

@@ -311,6 +311,11 @@ export const simpleStrings={
 "Content submitted for review appears here.":"Konten yang diajukan untuk ditinjau muncul di sini.",
 "Connected":"Terhubung",
 "Not connected":"Belum terhubung",
+"Check failed":"Pengecekan gagal",
+"Connection check":"Pengecekan koneksi",
+"Runs automatically every 6 hours.":"Berjalan otomatis setiap 6 jam.",
+"Check now":"Cek sekarang",
+"Connections checked.":"Koneksi sudah dicek.",
 "No account connected yet.":"Belum ada akun yang terhubung.",
 "No channel connected yet.":"Belum ada channel yang terhubung.",
 "Real publishing":"Publikasi nyata",
@@ -602,6 +607,7 @@ export const simpleStrings={
 "Open brand knowledge":"Buka pengetahuan brand"
 };
 export const simplePatterns=[
+[/^(.+) · Checked (.+)$/s,(_,d,t)=>`${d} · Dicek ${t}`],
 [/^The (Instagram|Facebook|YouTube|TikTok) connection check failed: (.+)$/s,(_,n,e)=>`Pengecekan koneksi ${n} gagal: ${e}`],
 [/^Gemini's daily quota is used up( \(this model has no free allowance on this key\))?(?:; also tried (.+?))?\. Daily limits reset at midnight Pacific time \(about 15:00 WIB\)\. Choose another model in Settings, turn on billing in Google AI Studio, or try again after the reset\.$/,(_,zero,list)=>`Kuota harian Gemini habis${zero?" (model ini tidak punya jatah gratis di kunci ini)":""}${list?"; juga dicoba "+list:""}. Batas harian direset tengah malam waktu Pasifik (sekitar 15:00 WIB). Pilih model lain di Pengaturan, aktifkan billing di Google AI Studio, atau coba lagi setelah reset.`],
 [/^Gemini's per-minute quota is reached(?: \(also tried (.+?)\))?\. Wait a minute and try again; Create post asks for one text per platform, so choosing fewer platforms uses less of it\.$/,(_,list)=>`Kuota per menit Gemini tercapai${list?" (juga dicoba "+list+")":""}. Tunggu semenit lalu coba lagi; Buat posting meminta satu teks per platform, jadi memilih lebih sedikit platform memakai lebih sedikit kuota.`],
