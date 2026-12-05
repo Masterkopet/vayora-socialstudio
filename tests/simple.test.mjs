@@ -29,10 +29,20 @@ test('menu is short for editors, keeps owner settings for the owner, and hidden 
   assert.equal(tiles('owner'), 16); assert.equal(tiles('editor'), 14);
 });
 
-function views({ posts = [], instagram = {}, youtube = {}, settings = {}, role = 'owner' } = {}) {
-  const workspace = { posts, instagram, youtube, settings: { notifyFailure: true, notifyReconnect: true, ...settings } };
+function views({ posts = [], instagram = {}, youtube = {}, settings = {}, role = 'owner', health } = {}) {
+  const workspace = { posts, instagram, youtube, health, settings: { notifyFailure: true, notifyReconnect: true, ...settings } };
   return createSimpleViews({ api: async () => ({}), esc: s => String(s), button: (t, a) => `<button data-action="${a}">${t}</button>`, toast() {}, stamp: s => s, previewImage: () => '', names: {}, getWorkspace: () => workspace, getUser: () => ({ name: 'Uji', role }), render() {}, reload: async () => {}, navigate() {}, root: () => null });
 }
+
+test('connection health and a switched-off publishing setting are shown as alerts', () => {
+  const off = views({ instagram: { connected: true, username: 'v' }, settings: { publishingEnabled: false, paused: true } });
+  assert.match(off.problemAlerts().map(x => x.text).join(' | '), /Real publishing is off, so Post now and schedules will not send anything/, 'also with nothing scheduled');
+  const none = views({ settings: { publishingEnabled: false } });
+  assert.deepEqual(none.problemAlerts(), [], 'nothing connected, nothing to warn about');
+  const bad = views({ instagram: { connected: true }, settings: { publishingEnabled: true, paused: false }, health: { instagram: { ok: false, error: 'Meta blocked API access.' }, facebook: { ok: true } } });
+  const list = bad.problemAlerts();
+  assert.deepEqual(list.map(x => x.level + ': ' + x.text), ['danger: The Instagram connection check failed: Meta blocked API access.']);
+});
 
 test('problem alerts name what is wrong and who can fix it', () => {
   const ok = views({ instagram: { connected: true, username: 'v' }, youtube: { connected: true }, settings: { publishingEnabled: true, paused: false } });

@@ -28,6 +28,8 @@ export function createInstagram(store, getConfig, options = {}) {
       if (Number(raw.code) === 190) { const c = connection(); if(c && token && c.token === token) store.setSecret('instagram.connection',{...c,invalid:true}); }
       // Never include request URLs, secrets, access tokens, or raw response bodies; only Meta's sanitized error text.
       const reason=metaReason(raw.error_user_msg||raw.message);
+      // Code 200 "API access blocked" is Meta restricting the app or developer account, not a media problem.
+      if (Number(raw.code) === 200 && /block/i.test(String(raw.message || reason))) throw fail('Meta blocked API access for this app or account (code 200). In Meta for Developers check the account confirmation and app restrictions, then generate a new token and paste it in Settings.', 'META_BLOCKED');
       throw fail(Number(raw.code)===190?'Instagram permission expired. Reconnect the account.':`Meta rejected the request${raw.code?' (code '+raw.code+')':''}${reason?': '+reason:''}. Check the permissions and media specifications.`,Number(raw.code)===190?'META_AUTH':'META_REJECTED');
     }
     return body;

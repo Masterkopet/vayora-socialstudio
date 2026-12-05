@@ -31,6 +31,14 @@ export function createSimpleViews(ctx) {
       if (tt.error || (scheduled.some(p => platformOf(p) === 'tiktok') && !tt.connected)) list.push({ level: 'danger', text: owner ? 'TikTok posts are scheduled or waiting, but TikTok is not connected.' : 'TikTok is not connected. Ask the workspace owner to connect it.', action: fix });
       if (scheduled.some(p => platformOf(p) === 'tiktok') && tt.connected && tt.mode === 'direct' && !tt.privacy) list.push({ level: 'danger', text: 'TikTok posts are scheduled, but no TikTok visibility is chosen in Settings.', action: fix });
     }
+    // A failed connection check is shown as soon as it is known, before any post fails because of it.
+    if (s.notifyReconnect !== false) {
+      const fix = owner ? ['Open connections', 'nav:settings'] : null, h = w.health || {};
+      for (const [id, name] of [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']]) if (h[id] && h[id].ok === false) list.push({ level: 'danger', text: `The ${name} connection check failed: ${h[id].error}`, action: fix });
+    }
+    // Real publishing off also blocks Post now, so say so whenever something is connected, not only when posts are scheduled.
+    const anyConnected = ig.connected || yt.connected || fb.connected || tt.connected;
+    if (!scheduled.length && anyConnected && !s.publishingEnabled) list.push({ level: 'warning', text: 'Real publishing is off, so Post now and schedules will not send anything. Turn it on in Settings → Publishing when you are ready.', action: owner ? ['Open settings', 'nav:settings'] : null });
     if (scheduled.length && (!s.publishingEnabled || s.paused)) list.push({ level: 'warning', text: !s.publishingEnabled ? `${scheduled.length} scheduled posts will not be published because real publishing is not enabled.` : `${scheduled.length} scheduled posts are waiting because the queue is paused.`, action: owner ? (!s.publishingEnabled ? ['Enable publishing', 'nav:settings'] : ['Open queue', 'nav:queue']) : null });
     return [...list, ...(ctx.extraAlerts?.() || [])];
   }

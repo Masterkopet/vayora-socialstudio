@@ -248,6 +248,24 @@ test('TikTok per-post options: own visibility, interactions off by default, disc
   } finally { await w.cleanup(); }
 });
 
+test('health check: a platform that stops answering is recorded, and recovery clears it', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vayora-health-'));
+  let broken = false; const good = tiktokApi({ privacy: ['SELF_ONLY'] });
+  const runtime = createApp({ dataDir: directory, scheduler: false, origin: 'http://localhost:3299', tiktok: { fetch: async (url, init) => broken ? Response.json({ data: {}, error: { code: 'access_token_invalid', message: 'The access token is invalid.' } }, { status: 401 }) : good.fetch(url, init), pollMs: 0 } });
+  try {
+    connectTikTok(runtime.store, 'SELF_ONLY', 'direct');
+    assert.deepEqual(await runtime.runHealth(), { tiktok: { ok: true, error: '', checkedAt: runtime.store.setting('health').tiktok.checkedAt } }, 'only connected platforms are checked');
+    broken = true;
+    const bad = (await runtime.runHealth()).tiktok;
+    assert.equal(bad.ok, false); assert.ok(bad.error.length > 0);
+    assert.equal(runtime.store.setting('health').tiktok.ok, false, 'the result is stored for the workspace');
+    assert.match(bad.error, /reconnect/i, "a rejected token says to reconnect");
+    assert.equal((await runtime.runHealth()).tiktok.ok, false, "still reported, not silently dropped");
+    broken = false; connectTikTok(runtime.store, "SELF_ONLY", "direct");
+    assert.equal((await runtime.runHealth()).tiktok.ok, true, 'reconnecting clears the alert');
+  } finally { runtime.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
 test('platforms: codes, readiness and Post now routing for Facebook and TikTok posts', async () => {
   assert.deepEqual([platformOf({ format: 'Short' }), platformOf({ format: 'Reel' }), platformOf({ format: 'Reel', platform: 'tiktok' })], ['youtube', 'instagram', 'tiktok']);
   assert.deepEqual([prefixOf({ format: 'Carousel' }), prefixOf({ platform: 'facebook', format: 'Reel' }), prefixOf({ platform: 'tiktok', format: 'Gambar' })], ['C', 'F', 'T']);

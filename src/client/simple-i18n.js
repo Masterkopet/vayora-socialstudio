@@ -131,6 +131,8 @@ export const simpleStrings={
 "Confirm the TikTok Music Usage Confirmation on the post before publishing.":"Setujui Konfirmasi Penggunaan Musik TikTok pada posting sebelum menerbitkan.",
 "Branded content cannot be private. Choose another visibility or turn off the paid partnership label.":"Konten bermerek tidak boleh privat. Pilih visibilitas lain atau matikan label kemitraan berbayar.",
 "Friends (mutual followers)":"Teman (saling mengikuti)",
+"Real publishing is off, so Post now and schedules will not send anything. Turn it on in Settings → Publishing when you are ready.":"Publikasi sungguhan mati, jadi Post now dan jadwal tidak akan mengirim apa pun. Nyalakan di Pengaturan → Publishing bila sudah siap.",
+"Meta blocked API access for this app or account (code 200). In Meta for Developers check the account confirmation and app restrictions, then generate a new token and paste it in Settings.":"Meta memblokir akses API untuk app atau akun ini (kode 200). Di Meta for Developers periksa konfirmasi akun dan pembatasan app, lalu buat token baru dan tempel di Pengaturan.",
 "TikTok inbox":"Inbox TikTok",
 "The video goes to your TikTok inbox as a draft; add the caption and press Post in the TikTok app.":"Video masuk ke inbox TikTok sebagai draf; tambahkan caption lalu tekan Post di aplikasi TikTok.",
 "TikTok posting mode":"Mode posting TikTok",
@@ -600,6 +602,7 @@ export const simpleStrings={
 "Open brand knowledge":"Buka pengetahuan brand"
 };
 export const simplePatterns=[
+[/^The (Instagram|Facebook|YouTube|TikTok) connection check failed: (.+)$/s,(_,n,e)=>`Pengecekan koneksi ${n} gagal: ${e}`],
 [/^Gemini's daily quota is used up( \(this model has no free allowance on this key\))?(?:; also tried (.+?))?\. Daily limits reset at midnight Pacific time \(about 15:00 WIB\)\. Choose another model in Settings, turn on billing in Google AI Studio, or try again after the reset\.$/,(_,zero,list)=>`Kuota harian Gemini habis${zero?" (model ini tidak punya jatah gratis di kunci ini)":""}${list?"; juga dicoba "+list:""}. Batas harian direset tengah malam waktu Pasifik (sekitar 15:00 WIB). Pilih model lain di Pengaturan, aktifkan billing di Google AI Studio, atau coba lagi setelah reset.`],
 [/^Gemini's per-minute quota is reached(?: \(also tried (.+?)\))?\. Wait a minute and try again; Create post asks for one text per platform, so choosing fewer platforms uses less of it\.$/,(_,list)=>`Kuota per menit Gemini tercapai${list?" (juga dicoba "+list+")":""}. Tunggu semenit lalu coba lagi; Buat posting meminta satu teks per platform, jadi memilih lebih sedikit platform memakai lebih sedikit kuota.`],
 [/^All Gemini models tried are busy right now \(HTTP (\d+), also tried (.+?)\)\. This is Google's capacity, not your quota\. Try again in a few minutes\.$/,(_,code,list)=>`Semua model Gemini yang dicoba sedang penuh (HTTP ${code}, juga dicoba ${list}). Ini kapasitas Google, bukan kuota Anda. Coba lagi beberapa menit lagi.`],
