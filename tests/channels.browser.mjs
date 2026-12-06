@@ -107,6 +107,10 @@ try {
   assert.equal(await page.locator('.vs-bulk').count(), 0, 'no bulk bar until something is ticked');
   await page.locator('[data-pick="T90"]').check();
   assert.match(await page.locator('.vs-bulk').innerText(), /^1$/m);
+  assert.ok(await page.locator('[data-action="duplicate:T90"]').count(), 'a card can be duplicated without opening the details');
+  await page.selectOption('#filter-period', '7'); assert.equal(await page.locator('.vs-content-card').count(), 2, 'both were updated just now');
+  await page.selectOption('#filter-period', 'All');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: path.join(results, 'library-mobile-bulk.png'), fullPage: true }); await page.setViewportSize({ width: 1280, height: 1000 });
   await page.locator('[data-action="bulk-all"]').click();
   assert.match(await page.locator('.vs-bulk').innerText(), /^2$/m);
   await page.locator('[data-action="bulk-status:review"]').click();
