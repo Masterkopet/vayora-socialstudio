@@ -81,6 +81,15 @@ try {
   await page.locator('#vs-toast').filter({ hasText: 'Draft saved' }).waitFor();
   assert.deepEqual(runtime.store.post('T01').tiktokOptions, { privacy: 'PUBLIC_TO_EVERYONE', comment: true, duet: false, stitch: false, brandOrganic: false, brandedContent: false, musicConsent: true });
 
+  // Delete straight from the library card, with a confirmation, without opening the details.
+  await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').first().waitFor();
+  await page.locator('.vs-content-card [data-action="delete:T01"]').click();
+  assert.notEqual(runtime.store.post('T01').status, 'deleted', 'nothing is deleted before the confirmation');
+  await page.locator('dialog button, [role="dialog"] button, .vs-modal button').filter({ hasText: /^s*Deletes*$/ }).last().click();
+  await page.locator('#vs-toast').filter({ hasText: 'Content deleted' }).waitFor();
+  assert.equal(await page.locator('.vs-content-card').count(), 0, 'the card is gone from the library');
+  assert.equal(runtime.store.post('T01').status, 'deleted');
+
   // Import: a photo offers Instagram, Facebook and TikTok; a video also YouTube.
   await page.goto('http://localhost:3216/import'); await page.locator('#pkg-page').waitFor();
   await page.locator('#pkg-files').setInputFiles([{ name: 'front.jpg', mimeType: 'image/jpeg', buffer: png }, { name: 'tour.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') }]);

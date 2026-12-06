@@ -99,6 +99,7 @@ html{background:#edf2f7}body{margin:0;padding:24px;font-family:'Segoe UI',Arial,
 #vayora-studio-complete .vs-card-open:focus-visible{outline:3px solid #ffb600;outline-offset:-3px}
 #vayora-studio-complete .vs-card-actions{display:flex;gap:7px;padding:0 12px 12px;flex-wrap:wrap}
 #vayora-studio-complete .vs-card-actions .vs-button{flex:1;font-size:11px;padding:8px;min-width:0}
+#vayora-studio-complete .vs-card-actions .vs-button.vs-danger{color:#a83636;border-color:#e8c4c4;flex:0 0 auto}
 #vayora-studio-complete .vs-card-actions svg{width:14px;height:14px}
 #vayora-studio-complete .vs-card-schedule{display:flex;align-items:flex-start;gap:6px;color:#52677e;font-size:11px;line-height:1.6;min-height:35px;padding-top:5px;border-top:1px solid #e8edf3}
 #vayora-studio-complete .vs-card-schedule svg{width:14px;height:14px;flex:none;margin-top:2px}
