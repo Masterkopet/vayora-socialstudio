@@ -100,6 +100,11 @@ html{background:#edf2f7}body{margin:0;padding:24px;font-family:'Segoe UI',Arial,
 #vayora-studio-complete .vs-card-actions{display:flex;gap:7px;padding:0 12px 12px;flex-wrap:wrap}
 #vayora-studio-complete .vs-card-actions .vs-button{flex:1;font-size:11px;padding:8px;min-width:0}
 #vayora-studio-complete .vs-card-actions .vs-button.vs-danger{color:#a83636;border-color:#e8c4c4;flex:0 0 auto}
+#vayora-studio-complete .vs-content-card{position:relative}
+#vayora-studio-complete .vs-pick{position:absolute;top:8px;left:8px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(10,30,60,.25);cursor:pointer}
+#vayora-studio-complete .vs-pick input{width:18px;height:18px;margin:0;cursor:pointer;accent-color:#0b3a6e}
+#vayora-studio-complete .vs-bulk{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px 12px;border:1px solid #dce5ee;border-radius:12px;background:#fff7e0;box-shadow:0 2px 8px rgba(10,30,60,.12)}
+#vayora-studio-complete .vs-bulk .vs-danger{margin-left:auto;color:#a83636}
 #vayora-studio-complete .vs-card-actions svg{width:14px;height:14px}
 #vayora-studio-complete .vs-card-schedule{display:flex;align-items:flex-start;gap:6px;color:#52677e;font-size:11px;line-height:1.6;min-height:35px;padding-top:5px;border-top:1px solid #e8edf3}
 #vayora-studio-complete .vs-card-schedule svg{width:14px;height:14px;flex:none;margin-top:2px}

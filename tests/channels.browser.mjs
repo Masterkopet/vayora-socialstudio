@@ -82,13 +82,29 @@ try {
   assert.deepEqual(runtime.store.post('T01').tiktokOptions, { privacy: 'PUBLIC_TO_EVERYONE', comment: true, duet: false, stitch: false, brandOrganic: false, brandedContent: false, musicConsent: true });
 
   // Delete straight from the library card, with a confirmation, without opening the details.
+  const base = { ...runtime.store.post('T01') };
   await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').first().waitFor();
   await page.locator('.vs-content-card [data-action="delete:T01"]').click();
   assert.notEqual(runtime.store.post('T01').status, 'deleted', 'nothing is deleted before the confirmation');
-  await page.locator('dialog button, [role="dialog"] button, .vs-modal button').filter({ hasText: /^s*Deletes*$/ }).last().click();
+  await page.locator('dialog button, [role="dialog"] button, .vs-modal button').filter({ hasText: /^Delete$/ }).last().click();
   await page.locator('#vs-toast').filter({ hasText: 'Content deleted' }).waitFor();
   assert.equal(await page.locator('.vs-content-card').count(), 0, 'the card is gone from the library');
   assert.equal(runtime.store.post('T01').status, 'deleted');
+
+  // Bulk delete: tick two cards, one confirmation removes both.
+  for (const id of ['T90', 'T91']) runtime.store.insertPost({ ...base, id, title: 'Bulk ' + id, status: 'draft', revision: 1 });
+  await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').nth(1).waitFor();
+  assert.equal(await page.locator('.vs-bulk').count(), 0, 'no bulk bar until something is ticked');
+  await page.locator('[data-pick="T90"]').check();
+  assert.match(await page.locator('.vs-bulk').innerText(), /^1$/m);
+  await page.locator('[data-action="bulk-all"]').click();
+  assert.match(await page.locator('.vs-bulk').innerText(), /^2$/m);
+  await page.locator('[data-action="bulk-delete"]').click();
+  assert.notEqual(runtime.store.post('T91').status, 'deleted', 'nothing is deleted before the confirmation');
+  await page.locator('dialog button, [role="dialog"] button, .vs-modal button').filter({ hasText: /^Delete$/ }).last().click();
+  await page.locator('#vs-toast').filter({ hasText: 'Selected content deleted' }).waitFor();
+  assert.equal(await page.locator('.vs-content-card').count(), 0);
+  assert.equal(runtime.store.post('T90').status, 'deleted'); assert.equal(runtime.store.post('T91').status, 'deleted');
 
   // Import: a photo offers Instagram, Facebook and TikTok; a video also YouTube.
   await page.goto('http://localhost:3216/import'); await page.locator('#pkg-page').waitFor();
