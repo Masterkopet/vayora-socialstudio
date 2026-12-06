@@ -99,6 +99,10 @@ try {
   assert.match(await page.locator('.vs-bulk').innerText(), /^1$/m);
   await page.locator('[data-action="bulk-all"]').click();
   assert.match(await page.locator('.vs-bulk').innerText(), /^2$/m);
+  await page.locator('[data-action="bulk-status:review"]').click();
+  await page.locator('#vs-toast').filter({ hasText: 'Selected content updated' }).waitFor();
+  assert.equal(runtime.store.post('T90').status, 'review'); assert.equal(runtime.store.post('T91').status, 'review');
+  assert.match(await page.locator('.vs-bulk').innerText(), /^2$/m, 'the selection is kept after the status change');
   await page.locator('[data-action="bulk-delete"]').click();
   assert.notEqual(runtime.store.post('T91').status, 'deleted', 'nothing is deleted before the confirmation');
   await page.locator('dialog button, [role="dialog"] button, .vs-modal button').filter({ hasText: /^Delete$/ }).last().click();

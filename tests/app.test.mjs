@@ -343,3 +343,23 @@ test('a stale failed health result is cleared when that connection is changed su
     assert.deepEqual(Object.keys((await f.request('/api/workspace','GET',null,owner)).data.health),['tiktok']);
   }finally{await f.cleanup();}
 });
+
+test('bulk status: scheduled posts go back to Draft or Needs review, locked ones are skipped, Ready is refused',async()=>{
+  const f=await fixture();
+  try{
+    const owner=await f.setup();
+    const base={title:'T',caption:'c',alt:'',category:'x',goal:'y',coverId:null,coverTime:null,mediaIds:[],format:'Gambar'};
+    f.store.insertPost({...base,id:'Z01',status:'scheduled',approved:true,scheduleAt:new Date(Date.now()+86400000).toISOString()});
+    f.store.insertPost({...base,id:'Z02',status:'ready',approved:true});
+    f.store.insertPost({...base,id:'Z03',status:'published',mediaId:'ig-9'});
+    const draft=await f.request('/api/posts/bulk-status','POST',{ids:['Z01','Z02','Z03','NOPE'],status:'draft'},owner);
+    assert.equal(draft.response.status,200);
+    assert.deepEqual(draft.data.changed.sort(),['Z01','Z02']);
+    assert.deepEqual(draft.data.skipped.map(x=>x.id).sort(),['NOPE','Z03']);
+    for(const id of ['Z01','Z02']){const p=f.store.post(id);assert.equal(p.status,'draft');assert.equal(p.approved,false);assert.equal(p.scheduleAt,null);}
+    assert.equal(f.store.post('Z03').status,'published','a published post is untouched');
+    const review=await f.request('/api/posts/bulk-status','POST',{ids:['Z01'],status:'review'},owner);assert.equal(f.store.post('Z01').status,'review');assert.deepEqual(review.data.changed,['Z01']);
+    assert.equal((await f.request('/api/posts/bulk-status','POST',{ids:['Z01'],status:'ready'},owner)).response.status,400,'Ready needs a person to approve each post');
+    assert.equal((await f.request('/api/posts/bulk-status','POST',{ids:[],status:'draft'},owner)).response.status,400);
+  }finally{await f.cleanup();}
+});
