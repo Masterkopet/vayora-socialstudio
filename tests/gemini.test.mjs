@@ -216,3 +216,21 @@ test('blog images can use OpenAI instead: landscape request, own key check, shar
     ai.configure({ imageProvider: 'gemini' }); assert.equal(ai.status().imageProvider, 'gemini');
   } finally { await f.cleanup(); }
 });
+
+test('article draft also returns an image prompt, and the instructions ask for an English prompt without text or people', async () => {
+  const f = await fixture();
+  try {
+    let captured;
+    const body = 'Paragraf pembuka. '.repeat(40);
+    const ai = createAssistant(f.store, { fetch: async (url, init) => { captured = JSON.parse(init.body); return gemini({ title: 'Merapikan kalender booking villa', slug: 'merapikan-kalender-booking-villa', excerpt: 'Ringkasan.', seoTitle: 'Kalender booking villa', category: 'Operasional', imageAlt: 'Kalender booking di meja kayu', imagePrompt: 'A wide editorial photo of a wooden desk in a tropical villa with a laptop showing a booking calendar, warm morning light', body, warnings: [] }); } });
+    ai.configure({ geminiKey: KEY });
+    const d = await ai.article({ topic: 'Merapikan kalender booking villa' });
+    assert.match(d.imagePrompt, /^A wide editorial photo/);
+    assert.match(captured.systemInstruction.parts[0].text, /imagePrompt.*English.*without any text, letters, logos, watermarks or recognisable people/s);
+    assert.ok(captured.generationConfig.responseSchema?.required?.includes?.('imagePrompt') || JSON.stringify(captured).includes('imagePrompt'), 'the schema asks for it');
+    ready(f.store);
+    const gemini2 = createAssistant(f.store, { fetch: async () => gemini({ title: 'T', slug: 't', excerpt: 'e', seoTitle: 's', category: 'c', imageAlt: 'a', body, warnings: [] }) });
+    gemini2.configure({ geminiKey: KEY });
+    assert.equal((await gemini2.article({ topic: 'Merapikan kalender booking villa' })).imagePrompt, '', 'a missing prompt is an empty string, not an error');
+  } finally { await f.cleanup(); }
+});

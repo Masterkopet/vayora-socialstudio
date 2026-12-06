@@ -295,7 +295,7 @@ ${checkHTML}<form class="vs-stack" id="sanity-form"><div class="vs-two"><label c
       st.ai.busy = true; st.ai.error = ''; ctx.render();
       try {
         const d = await api('/api/blog/draft', 'POST', { topic: st.ai.topic, keyword: st.ai.keyword, notes: st.ai.notes });
-        Object.assign(a, { title: a.title || d.title, slug: a.slug || d.slug, excerpt: a.excerpt || d.excerpt, seoTitle: a.seoTitle || d.seoTitle, category: a.category || d.category, heroAlt: a.heroAlt || d.heroAlt, body: d.body });
+        Object.assign(a, { title: a.title || d.title, slug: a.slug || d.slug, excerpt: a.excerpt || d.excerpt, seoTitle: a.seoTitle || d.seoTitle, category: a.category || d.category, heroAlt: a.heroAlt || d.heroAlt, heroPrompt: a.heroPrompt || d.imagePrompt || '', body: d.body });
         st.ai.warnings = d.warnings || []; st.slugTouched = !!a.slug;
       } catch (error) { st.ai.error = error.message; }
       st.ai.busy = false; ctx.render(); return true;
