@@ -14,7 +14,7 @@ export function createFacebook(store, getConfig, options = {}) {
 
   function status() {
     const c = connection();
-    return { connected: !!c?.token && !c.invalid, pageId: c?.pageId || null, pageName: c?.pageName || null, publicUrlReady: publicHTTPS(getConfig().publicBase), error: c?.invalid ? 'Facebook Page permission needs to be reconnected.' : null };
+    return { connected: !!c?.token && !c.invalid, pageId: c?.pageId || null, pageName: c?.pageName || null, publicUrlReady: publicHTTPS(getConfig().publicBase), error: c?.invalid ? 'Facebook Page permission needs to be reconnected.' : null, expiresAt: c?.expiresAt ?? null };
   }
 
   async function request(url, init = {}, { token } = {}) {
@@ -37,6 +37,27 @@ export function createFacebook(store, getConfig, options = {}) {
     return request(url, init, { token });
   }
 
+  // A short-lived user token (about an hour) becomes a long-lived one (about 60 days); the Page tokens that come from a long-lived user
+  // token do not expire. Needs the Meta App ID and Secret; any failure just keeps the token as it was pasted.
+  async function longLived(token) {
+    const { appId, appSecret } = getConfig();
+    if (!appId || !appSecret) return token;
+    try {
+      const body = await request(`https://graph.facebook.com/${version()}/oauth/access_token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: appId, client_secret: appSecret, fb_exchange_token: token }) });
+      return typeof body.access_token === 'string' && body.access_token ? body.access_token : token;
+    } catch { return token; }
+  }
+  // When the token expires: 0 means never, a timestamp (ms) otherwise, null when Meta cannot tell us.
+  async function expiry(token) {
+    const { appId, appSecret } = getConfig();
+    if (!appId || !appSecret) return null;
+    try {
+      const url = new URL(`https://graph.facebook.com/${version()}/debug_token`); url.searchParams.set('input_token', token); url.searchParams.set('access_token', `${appId}|${appSecret}`);
+      const data = (await request(url)).data || {};
+      return typeof data.expires_at === 'number' ? (data.expires_at === 0 ? 0 : data.expires_at * 1000) : null;
+    } catch { return null; }
+  }
+
   // A Page token answers `me` as the Page; a user token lists its Pages (each with its own Page token) under me/accounts.
   async function connectToken(rawToken, userId, rawPageId) {
     const token = typeof rawToken === 'string' ? rawToken.trim() : '';
@@ -45,7 +66,8 @@ export function createFacebook(store, getConfig, options = {}) {
     const pageId = rawPageId == null ? '' : String(rawPageId).trim();
     if (pageId && !/^\d{5,25}$/.test(pageId)) throw fail('The Page ID must be a number (5–25 digits).', 'PAGE_ID_FORMAT', 400);
     let pages = null;
-    try { pages = (await graph('me/accounts', { fields: 'id,name,access_token,tasks', limit: '100' }, 'GET', token)).data || []; }
+    const userToken = await longLived(token);
+    try { pages = (await graph('me/accounts', { fields: 'id,name,access_token,tasks', limit: '100' }, 'GET', userToken)).data || []; }
     catch (error) { if (error.code === 'FACEBOOK_AUTH') throw fail('Meta rejected the token as invalid or expired. Generate a new token and paste it again.', 'TOKEN_REJECTED', 400); }
     let page;
     if (pages && pages.length) {
@@ -65,7 +87,8 @@ export function createFacebook(store, getConfig, options = {}) {
     // Make sure the token is really a Page token for that Page (a user token without the Page's token cannot post).
     const check = await graph(page.id, { fields: 'id,name' }, 'GET', page.token);
     if (String(check.id) !== page.id) throw fail('The Page could not be read with this token.', 'PAGE_NOT_ACCESSIBLE', 400);
-    store.setSecret('facebook.connection', { token: page.token, pageId: page.id, pageName: check.name || page.name, invalid: false, connectedAt: Date.now() });
+    const expiresAt = await expiry(page.token);
+    store.setSecret('facebook.connection', { token: page.token, pageId: page.id, pageName: check.name || page.name, invalid: false, connectedAt: Date.now(), expiresAt });
     store.event(null, 'Facebook connected', `Page ${check.name || page.name} connected.`, 'connection', userId);
     return status();
   }

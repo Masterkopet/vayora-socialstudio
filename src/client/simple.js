@@ -24,6 +24,7 @@ export function createSimpleViews(ctx) {
       const fix = owner ? ['Open connections', 'nav:settings'] : null;
       if (ig.error || (ig.expiresAt && !ig.connected && !ig.noExpiry)) list.push({ level: 'danger', text: owner ? 'Instagram is disconnected. Reconnect it so posts keep going out.' : 'Instagram is disconnected. Ask the workspace owner to reconnect it.', action: fix });
       else if (ig.connected && !ig.noExpiry && ig.expiresAt && Date.parse(ig.expiresAt) - Date.now() < 7 * DAY) list.push({ level: 'warning', text: 'Instagram access expires within 7 days. The studio tries to renew it automatically; if that fails, reconnect.', action: fix });
+      if (fb.connected && fb.expiresAt && fb.expiresAt - Date.now() < 7 * DAY) list.push({ level: 'warning', text: 'Facebook access expires within 7 days. Reconnect the Page with a long-lived token so it does not stop.', action: fix });
       if (yt.error) list.push({ level: 'danger', text: owner ? 'YouTube is disconnected. Reconnect the channel so Shorts keep uploading.' : 'YouTube is disconnected. Ask the workspace owner to reconnect it.', action: fix });
       if (scheduled.some(p => platformOf(p) === 'instagram') && !ig.connected) list.push({ level: 'danger', text: 'Instagram content is scheduled, but Instagram is not connected.', action: fix });
       if (scheduled.some(p => platformOf(p) === 'youtube') && !yt.connected) list.push({ level: 'danger', text: 'A Short is scheduled, but the YouTube channel is not connected.', action: fix });

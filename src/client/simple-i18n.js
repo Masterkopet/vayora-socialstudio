@@ -312,6 +312,7 @@ export const simpleStrings={
 "Connected":"Terhubung",
 "Not connected":"Belum terhubung",
 "Check failed":"Pengecekan gagal",
+"Facebook access expires within 7 days. Reconnect the Page with a long-lived token so it does not stop.":"Akses Facebook berakhir dalam 7 hari. Sambungkan ulang Page dengan token jangka panjang agar tidak berhenti.",
 "Select all places":"Pilih semua tempat",
 "Rewrite all places":"Tulis ulang semua tempat",
 "Connection check":"Pengecekan koneksi",

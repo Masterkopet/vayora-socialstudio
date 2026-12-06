@@ -298,3 +298,27 @@ test('platforms: codes, readiness and Post now routing for Facebook and TikTok p
     assert.ok(calls.some(c => c.includes('/111222/photos')) && !calls.some(c => c.includes('graph.instagram.com')));
   } finally { runtime.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('Facebook: with the Meta App configured, a pasted user token is exchanged for a long-lived one and the Page token expiry is recorded', async () => {
+  const w = await workspace();
+  try {
+    const seen = []; let expiresAt = 0;
+    const fetch = async (url, init = {}) => {
+      const u = new URL(url), p = u.pathname.replace(/^\/v27\.0\//, ''); seen.push(p);
+      if (p === 'oauth/access_token') { const b = Object.fromEntries(new URLSearchParams(init.body)); assert.equal(b.grant_type, 'fb_exchange_token'); assert.equal(b.fb_exchange_token, 'EAAshorttoken1234567890'); assert.equal(b.client_secret, 'secret'); return Response.json({ access_token: 'EAAlongtoken12345678901' }); }
+      if (p === 'me/accounts') { assert.equal(init.headers.Authorization, 'Bearer EAAlongtoken12345678901', 'the Pages are listed with the long-lived token'); return Response.json({ data: [{ id: '111222', name: 'Vayora', access_token: 'EAApagetoken1234567890', tasks: ['CREATE_CONTENT'] }] }); }
+      if (p === '111222') return Response.json({ id: '111222', name: 'Vayora' });
+      if (p === 'debug_token') { assert.equal(u.searchParams.get('access_token'), 'app|secret'); return Response.json({ data: { expires_at: expiresAt } }); }
+      throw new Error('Unexpected Meta request ' + u.href);
+    };
+    const cfg = () => ({ publicBase: BASE, version: 'v27.0', appId: 'app', appSecret: 'secret' });
+    const fb = createFacebook(w.store, cfg, { fetch });
+    assert.equal((await fb.connectToken('EAAshorttoken1234567890', 'u')).expiresAt, 0, 'a token that never expires is recorded as 0');
+    expiresAt = Math.floor(Date.now() / 1000) + 3 * 86400;
+    assert.ok(Math.abs((await fb.connectToken('EAAshorttoken1234567890', 'u')).expiresAt - expiresAt * 1000) < 1000);
+    // Without the App ID and Secret nothing is exchanged and the expiry stays unknown.
+    seen.length = 0; const plain = createFacebook(w.store, getConfig, { fetch: meta().fetch });
+    assert.equal((await plain.connectToken('EAAusertoken1234567890', 'u')).expiresAt, null);
+    assert.ok(!seen.includes('oauth/access_token'));
+  } finally { await w.cleanup(); }
+});

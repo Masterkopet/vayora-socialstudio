@@ -29,8 +29,8 @@ test('menu is short for editors, keeps owner settings for the owner, and hidden 
   assert.equal(tiles('owner'), 16); assert.equal(tiles('editor'), 14);
 });
 
-function views({ posts = [], instagram = {}, youtube = {}, settings = {}, role = 'owner', health } = {}) {
-  const workspace = { posts, instagram, youtube, health, settings: { notifyFailure: true, notifyReconnect: true, ...settings } };
+function views({ posts = [], instagram = {}, youtube = {}, facebook = {}, settings = {}, role = 'owner', health } = {}) {
+  const workspace = { posts, instagram, youtube, facebook, health, settings: { notifyFailure: true, notifyReconnect: true, ...settings } };
   return createSimpleViews({ api: async () => ({}), esc: s => String(s), button: (t, a) => `<button data-action="${a}">${t}</button>`, toast() {}, stamp: s => s, previewImage: () => '', names: {}, getWorkspace: () => workspace, getUser: () => ({ name: 'Uji', role }), render() {}, reload: async () => {}, navigate() {}, root: () => null });
 }
 
@@ -51,12 +51,13 @@ test('problem alerts name what is wrong and who can fix it', () => {
   const soon = new Date(Date.now() + 3 * 86400000).toISOString();
   const broken = views({
     posts: [{ id: 'I01', format: 'Gambar', status: 'failed' }, { id: 'S01', format: 'Short', status: 'scheduled', scheduleAt: soon }, { id: 'V01', format: 'Reel', status: 'uncertain' }],
-    instagram: { connected: true, expiresAt: soon }, youtube: { connected: false, error: 'Izin YouTube perlu disambungkan kembali.' }, settings: { publishingEnabled: false },
+    instagram: { connected: true, expiresAt: soon }, facebook: { connected: true, expiresAt: Date.parse(soon) }, youtube: { connected: false, error: 'Izin YouTube perlu disambungkan kembali.' }, settings: { publishingEnabled: false },
   });
   const text = broken.problemAlerts().map(a => a.level + ': ' + a.text).join('\n');
   assert.match(text, /danger: 1 posts failed to publish/);
   assert.match(text, /danger: 1 posts may or may not have been published/);
   assert.match(text, /warning: Instagram access expires within 7 days/);
+  assert.match(text, /warning: Facebook access expires within 7 days/);
   assert.match(text, /danger: YouTube is disconnected/);
   assert.match(text, /danger: A Short is scheduled, but the YouTube channel is not connected/);
   assert.match(text, /warning: 1 scheduled posts will not be published because real publishing is not enabled/);
