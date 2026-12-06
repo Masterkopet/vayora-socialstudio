@@ -235,6 +235,7 @@ export function createApp(options={}) {
  app.put('/api/blog/:id',(req,res)=>res.json(blog.update(req.params.id,req.body||{},req.user.id)));
  app.delete('/api/blog/:id',(req,res)=>{const a=blog.get(req.params.id);if(a.status==='published'&&!auth.isAdmin(req.user.role))throw error('Only an admin can delete articles that have been published.',403);blog.remove(req.params.id,req.user.id);res.json({ok:true});});
  app.post('/api/blog/:id/publish',async(req,res)=>{if(!sanity.status().configured)throw error('Connect Sanity in Settings first.',422);if(!store.setting('publishingEnabled',false))throw error('Turn on live publishing in Settings first.',409);if(req.body?.approved!==true)throw error('Review the article and approve it before publishing.');res.json(await blog.run(req.params.id,{user:req.user.id}));});
+ app.post('/api/health/check',auth.admin,async(_req,res)=>res.json({health:await runHealth()}));
  app.use('/api',(_req,res)=>res.status(404).json({error:'Feature not found.'}));
  app.use((err,_req,res,_next)=>{const status=Number(err.status)|| (err.code?.startsWith('SQLITE_CONSTRAINT')?409:err.code?.startsWith('LIMIT_')?400:500);res.status(status).json({error:status===500?'A server problem occurred. Try again or check the application log.':err.message});if(status===500)console.error('[server]',err.name,err.code||'',String(err.message).slice(0,160));});
  let working=false,closed=false;
@@ -242,7 +243,6 @@ export function createApp(options={}) {
  // before a scheduled post fails. Results live in the "health" setting: {platform:{ok,error,checkedAt}}.
  const HEALTH_EVERY=6*3600000;let checking=false;
  async function runHealth(){if(checking)return store.setting('health',{});checking=true;try{const next={};const targets={instagram,facebook,youtube,tiktok};for(const[name,service]of Object.entries(targets)){let st;try{st=service.status();}catch{continue;}if(!st?.connected){if(st?.error)next[name]={ok:false,error:String(st.error).slice(0,300),checkedAt:new Date().toISOString()};continue;}try{await service.check();next[name]={ok:true,error:'',checkedAt:new Date().toISOString()};}catch(e){next[name]={ok:false,error:String(e.message||'Connection check failed.').slice(0,300),checkedAt:new Date().toISOString()};}}store.set('health',next);store.set('healthCheckedAt',Date.now());return next;}finally{checking=false;}}
- app.post('/api/health/check',auth.admin,async(_req,res)=>res.json({health:await runHealth()}));
  async function tick(){if(working)return;working=true;try{
    // Keep the Instagram token alive even while the queue is paused or publishing is off; publish nothing in that state.
    if(store.setting('paused',true)||!store.setting('publishingEnabled',false)){await instagram.refresh();return;}

@@ -315,3 +315,17 @@ test('a scheduled item that is deleted is never published by the scheduler',asyn
     assert.ok(!f.store.posts().some(p=>p.id==='I01'),'scheduler reads posts() which excludes deleted content');
   }finally{await f.cleanup();}
 });
+
+test('Check now: the health route is reachable over HTTP, owner-only, and the result shows in the workspace',async()=>{
+  const f=await fixture();
+  try{
+    const owner=await f.setup();
+    const ran=await f.request('/api/health/check','POST',{},owner);
+    assert.equal(ran.response.status,200,'not swallowed by the /api 404 handler');assert.deepEqual(ran.data.health,{},'nothing connected, nothing checked');
+    assert.deepEqual((await f.request('/api/workspace','GET',null,owner)).data.health,{});
+    const join=await f.request('/api/team/invites','POST',{email:'ed@example.test'},owner),token=new URL(join.data.url).searchParams.get('invite');
+    const accepted=await f.request('/api/auth/accept-invite','POST',{token,name:'Editor Uji',password:'Editor-'+randomBytes(12).toString('hex')});
+    const editor={cookie:accepted.response.headers.get('set-cookie').split(';')[0],csrf:accepted.data.csrf};
+    assert.equal((await f.request('/api/health/check','POST',{},editor)).response.status,403);
+  }finally{await f.cleanup();}
+});
