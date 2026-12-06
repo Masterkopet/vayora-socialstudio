@@ -387,3 +387,21 @@ test('backups: a daily consistent copy with the key, only the newest 7 kept; del
     assert.equal((await f.request('/api/posts/R01/undelete','POST',{},owner)).response.status,404,'only deleted content can be restored');
   }finally{await f.cleanup();}
 });
+
+test('alert settings: owner-only, secrets never come back, and the test message goes out',async()=>{
+  const calls=[];
+  const f=await fixture({notify:{fetch:async(url,init)=>{calls.push({url:String(url),body:JSON.parse(init.body)});return Response.json({ok:true});}}});
+  try{
+    const owner=await f.setup();
+    assert.deepEqual((await f.request('/api/workspace','GET',null,owner)).data.notify,{webhook:false,telegram:false,configured:false});
+    assert.equal((await f.request('/api/notify/test','POST',{},owner)).response.status,400,'nothing to send to yet');
+    const saved=await f.request('/api/notify/config','POST',{webhookUrl:'https://hooks.example.com/secret-path'},owner);
+    assert.equal(saved.response.status,200);assert.ok(!JSON.stringify((await f.request('/api/workspace','GET',null,owner)).data).includes('secret-path'));
+    assert.equal((await f.request('/api/notify/config','POST',{webhookUrl:'http://insecure.example.com'},owner)).response.status,400);
+    assert.equal((await f.request('/api/notify/test','POST',{},owner)).response.status,200);assert.match(calls[0].body.text,/berhasil tersambung/);
+    const join=await f.request('/api/team/invites','POST',{email:'al@example.test'},owner),token=new URL(join.data.url).searchParams.get('invite');
+    const accepted=await f.request('/api/auth/accept-invite','POST',{token,name:'Editor Uji',password:'Editor-'+randomBytes(12).toString('hex')});
+    const editor={cookie:accepted.response.headers.get('set-cookie').split(';')[0],csrf:accepted.data.csrf};
+    assert.equal((await f.request('/api/notify/config','POST',{webhookUrl:'https://x.example.com/y'},editor)).response.status,403);
+  }finally{await f.cleanup();}
+});
