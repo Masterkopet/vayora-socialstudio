@@ -312,6 +312,8 @@ export const simpleStrings={
 "Connected":"Terhubung",
 "Not connected":"Belum terhubung",
 "Check failed":"Pengecekan gagal",
+"Select all places":"Pilih semua tempat",
+"Rewrite all places":"Tulis ulang semua tempat",
 "Connection check":"Pengecekan koneksi",
 "Runs automatically every 6 hours.":"Berjalan otomatis setiap 6 jam.",
 "Check now":"Cek sekarang",

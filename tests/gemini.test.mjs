@@ -234,3 +234,27 @@ test('article draft also returns an image prompt, and the instructions ask for a
     assert.equal((await gemini2.article({ topic: 'Merapikan kalender booking villa' })).imagePrompt, '', 'a missing prompt is an empty string, not an error');
   } finally { await f.cleanup(); }
 });
+
+test('one request writes every selected platform from the same media, each with its own wording', async () => {
+  const f = await fixture();
+  try {
+    let calls = 0, captured;
+    const entry = (platform, title, caption, extra = {}) => ({ platform, title, caption, hashtags: ['#Vayora', 'bukan tag'], tags: [], warnings: [], ...extra });
+    const ai = createAssistant(f.store, { fetch: async (url, init) => { calls++; captured = JSON.parse(init.body); return gemini({ items: [entry('instagram', 'Kamar siap tamu', 'Hook Instagram.'), entry('facebook', 'Kamar villa siap', 'Kalimat Facebook.'), entry('youtube', 'Kamar villa siap tamu', 'Deskripsi YouTube.', { tags: ['kamar villa', 'villa siap tamu'] }), entry('snapchat', 'Bukan platform', 'Diabaikan.')] }); } });
+    ai.configure({ geminiKey: KEY });
+    await assert.rejects(() => ai.draftAll({ platforms: ['instagram'], mediaIds: [] }), /Upload a photo or video first/);
+    const d = await ai.draftAll({ platforms: ['instagram', 'facebook', 'youtube', 'tiktok', 'snapchat'], mediaIds: [f.media.id] });
+    assert.equal(calls, 1, 'a single AI request for all platforms');
+    assert.deepEqual(Object.keys(d.drafts).sort(), ['facebook', 'instagram', 'youtube'], 'unknown platforms are ignored');
+    assert.deepEqual(d.missing, ['tiktok'], 'a platform the AI skipped is reported so the caller can ask again');
+    assert.equal(d.drafts.instagram.caption, 'Hook Instagram.\n\n#Vayora', 'valid hashtags appended, invalid dropped');
+    assert.deepEqual(d.drafts.youtube.tags, ['kamar villa', 'villa siap tamu']); assert.deepEqual(d.drafts.instagram.tags, []);
+    const text = captured.systemInstruction.parts[0].text;
+    assert.match(text, /platform "instagram": Instagram:/); assert.match(text, /platform "youtube": YouTube Shorts:/); assert.match(text, /never the same text twice/);
+    assert.ok(!/platform "snapchat"/.test(text), 'only known platforms are briefed');
+    assert.equal(f.store.posts().length, 1, 'writing text never creates or changes content');
+    ready(f.store);
+    const none = createAssistant(f.store, { fetch: async () => gemini({ items: [] }) }); none.configure({ geminiKey: KEY });
+    await assert.rejects(() => none.draftAll({ platforms: ['instagram', 'facebook'], mediaIds: [f.media.id] }), e => e.status === 502);
+  } finally { await f.cleanup(); }
+});

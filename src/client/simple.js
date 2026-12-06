@@ -103,7 +103,8 @@ export function createSimpleViews(ctx) {
   const platformChoices = () => {
     const blog = flow.platform === 'blog';
     const choice = (id, title, hint) => { const on = id === 'blog' ? blog : !blog && flow.targets.includes(id), off = !blog && id !== 'blog' && flow.media.length && !compatible(id, flow.media) && !on; return `<button type="button" class="vs-choice" data-create-platform="${id}" aria-pressed="${on}" ${off ? 'disabled title="These files do not fit here"' : ''}><b>${title}</b><span>${hint}</span></button>`; };
-    return `<div class="vs-choice-grid">${choice('instagram', 'Instagram', 'Photo, carousel, or Reel')}${choice('youtube', 'YouTube Shorts', 'Vertical video up to 3 minutes')}${choice('facebook', 'Facebook', 'Page post: photo, album, or Reel')}${choice('tiktok', 'TikTok', 'Video or photo post')}${choice('blog', 'Blog', 'Article on vayora.id/blog')}</div>${blog ? '' : '<p class="vs-mini">You can choose several places. Each one becomes its own post, with its own caption and time.</p>'}`;
+    const every = ORDER.filter(p => compatible(p, flow.media)), all = !blog && every.length > 1 && !every.every(p => flow.targets.includes(p));
+    return `${all ? button('Select all places', 'create-all-places', 'vs-text-button') : ''}<div class="vs-choice-grid">${choice('instagram', 'Instagram', 'Photo, carousel, or Reel')}${choice('youtube', 'YouTube Shorts', 'Vertical video up to 3 minutes')}${choice('facebook', 'Facebook', 'Page post: photo, album, or Reel')}${choice('tiktok', 'TikTok', 'Video or photo post')}${choice('blog', 'Blog', 'Article on vayora.id/blog')}</div>${blog ? '' : '<p class="vs-mini">You can choose several places. Each one becomes its own post, with its own caption and time.</p>'}`;
   };
   const accountName = platform => { const w = workspace(); return platform === 'facebook' ? w.facebook?.pageName || 'Vayora' : platform === 'tiktok' ? (w.tiktok?.username ? '@' + w.tiktok.username : 'vayora.id') : w.instagram?.username || 'vayora.id'; };
   const icon = name => (ctx.icon ? ctx.icon(name) : '');
@@ -191,11 +192,14 @@ export function createSimpleViews(ctx) {
     const f = flow; if (f.writing || !f.media.length) return;
     f.writing = true; f.aiError = ''; f.aiWarnings = []; ctx.render();
     try {
-      for (const p of only ? [only] : f.targets) {
-        if (!formatFor(p, f.media)) continue;
+      const wanted = (only ? [only] : f.targets).filter(p => formatFor(p, f.media) && (force || !(String(textOf(f, p).title).trim() && String(textOf(f, p).caption).trim())));
+      // Several places are written in a single AI request: the media is analysed once and each place still gets its own wording.
+      let batch = {};
+      if (wanted.length > 1) batch = (await withRetry(() => api('/api/assistant/draft-all', 'POST', { platforms: wanted, mediaIds: f.media.map(m => m.id) }))).drafts || {};
+      if (flow !== f) return;
+      for (const p of wanted) {
         const cur = textOf(f, p);
-        if (!force && String(cur.title).trim() && String(cur.caption).trim()) continue;
-        const d = await withRetry(() => api('/api/assistant/draft', 'POST', { platform: p, mediaIds: f.media.map(m => m.id) }));
+        const d = batch[p] || await withRetry(() => api('/api/assistant/draft', 'POST', { platform: p, mediaIds: f.media.map(m => m.id) }));
         if (flow !== f) return; // the user started over meanwhile
         const next = { title: force || !String(cur.title).trim() ? d.title : cur.title, caption: force || !String(cur.caption).trim() ? d.caption : cur.caption, tags: force || !(cur.tags || []).length ? (d.tags || []) : cur.tags, written: true };
         if (p === f.platform) { f.title = next.title; f.caption = next.caption; f.tags = next.tags; f.written = true; f.aiWarnings = d.warnings || []; } else f.drafts[p] = next;
@@ -207,7 +211,7 @@ export function createSimpleViews(ctx) {
     if (ai && !ai.textConfigured) return ['owner','admin'].includes(user().role) ? `<div class="vs-alert warning"><span>Connect Gemini so the title and caption fill in automatically after upload.</span>${button('Set up Gemini', 'nav:ai-settings')}</div>` : '';
     if (!ai) return '';
     if (f.writing) return '<p class="vs-ai-note" role="status">AI is looking at the media and writing the titles and captions…</p>';
-    const again = button(f.written ? 'Rewrite with AI' : 'Write with AI', 'create-ai', 'vs-text-button', 'sparkles');
+    const again = button(f.written ? 'Rewrite with AI' : 'Write with AI', 'create-ai', 'vs-text-button', 'sparkles') + (f.written && f.targets.length > 1 ? button('Rewrite all places', 'create-ai-all', 'vs-text-button', 'sparkles') : '');
     if (f.aiError) return `<div class="vs-alert warning" role="alert"><span>${esc(f.aiError)}</span>${again}</div>`;
     if (f.written) return `<div class="vs-ai-note"><span>Written automatically by AI. Check and edit it as needed before saving.</span>${again}</div>${f.aiWarnings.length ? `<ul class="vs-help-list">${f.aiWarnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`;
     return `<div class="vs-ai-note"><span>${f.targets.length > 1 ? 'AI can write a separate title and caption for each place from this media.' : 'AI can write a title and caption from this media.'}</span>${again}</div>`;
@@ -288,6 +292,8 @@ export function createSimpleViews(ctx) {
   async function action(name) {
     if (name === 'create-submit') { await submit(); return true; }
     if (name === 'health-check') { try { await api('/api/health/check', 'POST', {}); await ctx.reload(); toast('Connections checked.'); } catch (e) { toast(e.message, true); } return true; }
+    if (name === 'create-all-places') { syncActive(flow); flow.targets = ORDER.filter(p => compatible(p, flow.media)); if (!flow.targets.includes(flow.platform)) activate(flow, flow.targets[0]); if (flow.when === 'scheduled') defaultSchedule(flow); if (ai?.textConfigured && flow.media.length) void write(false); ctx.render(); return true; }
+    if (name === 'create-ai-all') { await write(true); return true; }
     if (name === 'create-reset') { reset(); ctx.render(); return true; }
     if (name === 'create-ai') { await (flow.written ? write(true, flow.platform) : write(false)); return true; }
     if (name === 'create-more') { flow.more = !flow.more; refreshPreviewText(); return true; }

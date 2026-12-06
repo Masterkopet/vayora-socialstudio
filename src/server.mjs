@@ -125,6 +125,7 @@ export function createApp(options={}) {
  app.post('/api/assistant/brand',auth.admin,(req,res)=>res.json(saveBrand(store,req.body||{})));
  app.post('/api/assistant/caption',async(req,res)=>res.json(await assistant.caption(req.body||{})));
   app.post('/api/assistant/draft',async(req,res)=>res.json(await assistant.draft(req.body||{})));
+  app.post('/api/assistant/draft-all',async(req,res)=>res.json(await assistant.draftAll(req.body||{})));
  app.post('/api/assistant/audit',(req,res)=>{const original=requirePost(req.body?.postId);res.json(inspectContent({...original,caption:String(req.body.caption||'').slice(0,2400),alt:String(req.body.alt||'').slice(0,1000),category:String(req.body.category||original.category)},store.posts()));});
  app.get('/api/assistant/times',(req,res)=>{const postId=String(req.query.postId||''),hints=marketing.timeHints(store.post(postId)),result=postingSuggestions(store.posts(),{postId,preferredDate:String(req.query.date||''),trialSlots:hints});res.json({...result,...(hints.length?{basis:'observed',confidence:'Observed from recorded performance',note:'Suggestion based on input/CSV with at least three posts per time group on the same channel, format, organic distribution, and 48-hour window. Topics and audiences may still differ; test again, this is not a guarantee of the best time.'}:{} )});});
  app.post('/api/assistant/design',async(req,res)=>res.status(201).json({media:await composeDesign(store,req.body||{})}));
