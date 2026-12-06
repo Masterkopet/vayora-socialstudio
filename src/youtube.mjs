@@ -200,5 +200,13 @@ export function createYouTube(store, getPublicBase, options = {}) {
     return item;
   }
 
-  return { status, config, saveConfig, start, callback, check, disconnect, run, reconcile, accessToken };
+  // Views, likes and comments of one of our videos (needs the youtube.readonly permission that was asked for at connection).
+  async function metrics(videoId) {
+    const token = await accessToken();
+    const data = await request('https://www.googleapis.com/youtube/v3/videos?part=statistics&id=' + encodeURIComponent(videoId), { headers: { Authorization: `Bearer ${token}` } });
+    const s = data.items?.[0]?.statistics; if (!s) throw fail('The video was not found.', 'NOT_FOUND');
+    const n = v => (v === undefined ? null : Number(v));
+    return { views: n(s.viewCount), likes: n(s.likeCount), comments: n(s.commentCount) };
+  }
+  return { status, config, saveConfig, start, callback, check, disconnect, run, reconcile, accessToken, metrics };
 }

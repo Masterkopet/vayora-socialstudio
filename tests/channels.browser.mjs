@@ -104,7 +104,10 @@ try {
 
   // Bulk delete: tick two cards, one confirmation removes both.
   for (const id of ['T90', 'T91']) runtime.store.insertPost({ ...base, id, title: 'Bulk ' + id, status: 'draft', revision: 1 });
+  runtime.store.set('insights', { T90: { likes: 12, comments: 3, views: 1500 } });
   await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').nth(1).waitFor();
+  assert.match(await page.locator('[data-post-id="T90"] .vs-metrics').innerText(), /12[\s\S]*3[\s\S]*1[.,]5/i, 'likes, comments and views show on the card');
+  assert.equal(await page.locator('[data-post-id="T91"] .vs-metrics').count(), 0, 'no numbers, no line');
   assert.equal(await page.locator('.vs-bulk').count(), 0, 'no bulk bar until something is ticked');
   await page.locator('[data-pick="T90"]').check();
   assert.match(await page.locator('.vs-bulk').innerText(), /^1$/m);
