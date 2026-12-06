@@ -363,3 +363,27 @@ test('bulk status: scheduled posts go back to Draft or Needs review, locked ones
     assert.equal((await f.request('/api/posts/bulk-status','POST',{ids:[],status:'draft'},owner)).response.status,400);
   }finally{await f.cleanup();}
 });
+
+test('backups: a daily consistent copy with the key, only the newest 7 kept; deleted content comes back from Recently deleted',async()=>{
+  const {existsSync,readdirSync}=await import('node:fs');
+  const f=await fixture();
+  try{
+    const owner=await f.setup();
+    for(let d=1;d<=9;d++)f.store.backup(new Date(Date.UTC(2026,0,d,3)));
+    const dir=path.join(f.store.directory,'backups');
+    assert.deepEqual(readdirSync(dir).filter(x=>x.endsWith('.sqlite')),Array.from({length:7},(_,i)=>`studio-2026-01-0${i+3}.sqlite`),'older copies are pruned');
+    assert.ok(existsSync(path.join(dir,'.encryption-key')),'the key is copied so stored tokens stay readable');
+    const copy=openStore(path.join(dir,'..','restore-check'));copy.close();
+    const made=await f.request('/api/backup','POST',{},owner);assert.equal(made.response.status,200);assert.equal(made.data.backup.file.startsWith('studio-'),true);
+    assert.equal((await f.request('/api/workspace','GET',null,owner)).data.backup.file,made.data.backup.file);
+
+    const base={title:'Hapus aku',caption:'c',alt:'',category:'x',goal:'y',coverId:null,coverTime:null,mediaIds:[],format:'Gambar'};
+    f.store.insertPost({...base,id:'R01',status:'draft'});f.store.insertPost({...base,id:'R02',status:'published',mediaId:'ig-5'});
+    for(const id of ['R01','R02'])assert.equal((await f.request('/api/posts/'+id+'?revision='+f.store.post(id).revision,'DELETE',null,owner)).response.status,200);
+    assert.deepEqual((await f.request('/api/posts/deleted','GET',null,owner)).data.items.map(x=>x.id).sort(),['R01','R02']);
+    assert.equal((await f.request('/api/posts/R01/undelete','POST',{},owner)).response.status,200);
+    assert.equal(f.store.post('R01').status,'draft');assert.equal(f.store.post('R02').status,'deleted');
+    await f.request('/api/posts/R02/undelete','POST',{},owner);assert.equal(f.store.post('R02').status,'published','published content stays locked against a second upload');
+    assert.equal((await f.request('/api/posts/R01/undelete','POST',{},owner)).response.status,404,'only deleted content can be restored');
+  }finally{await f.cleanup();}
+});

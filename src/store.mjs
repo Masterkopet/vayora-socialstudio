@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes, createHash, createCipheriv, createDecipheriv } from 'node:crypto';
 
@@ -45,5 +45,18 @@ export function openStore(directory) {
   function savePost(item, expected = item.revision, metadata={}) { const now = new Date().toISOString();db.exec('BEGIN IMMEDIATE');try{const before=post(item.id);const result = run('UPDATE posts SET data=?,status=?,schedule_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?', JSON.stringify(item), item.status, item.scheduleAt || null, now, item.id, expected); if (result.changes !== 1) { const error = new Error('The post changed in another session. Reload it before saving.'); error.status = 409; throw error; }const saved=post(item.id);if(JSON.stringify(content(before))!==JSON.stringify(content(saved)))snapshot(saved,metadata);db.exec('COMMIT');return saved;}catch(e){db.exec('ROLLBACK');throw e;} }
   function recover() { for (const item of posts().filter(x => x.status === 'processing')) { item.status = item.job?.publishRequested ? 'uncertain' : 'failed'; item.error = item.job?.publishRequested ? 'The server stopped after the publish request. Check the result status before trying again.' : 'Preparation stopped when the server restarted. Reschedule.'; item.errorCode = 'SERVER_RESTARTED'; savePost(item); event(item.id, 'Publishing recovery', item.error, 'failed'); } }
   for(const item of posts())if(!get('SELECT id FROM post_versions WHERE post_id=? LIMIT 1',item.id))snapshot(item,{reason:'baseline'});
-  return { db, key, directory, get, all, run, setting, set, secret, setSecret, event, post, posts, insertPost, savePost, recover, close: () => db.close() };
+  // A consistent copy of the database (safe while it is in use) in <data>/backups, one per day, the newest KEEP kept. The
+  // encryption key is copied too, because the stored connection tokens cannot be read without it.
+  const KEEP = 7;
+  function backup(now = new Date()) {
+    const dir = path.join(directory, 'backups'); mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'studio-' + now.toISOString().slice(0, 10) + '.sqlite');
+    if (existsSync(file)) rmSync(file);
+    db.prepare('VACUUM INTO ?').run(file);
+    copyFileSync(keyPath, path.join(dir, '.encryption-key'));
+    for (const old of readdirSync(dir).filter(x => /^studio-\d{4}-\d{2}-\d{2}\.sqlite$/.test(x)).sort().slice(0, -KEEP)) rmSync(path.join(dir, old));
+    const info = { at: now.toISOString(), file: path.basename(file), kept: readdirSync(dir).filter(x => x.endsWith('.sqlite')).length };
+    set('backup', info); return info;
+  }
+  return { backup, db, key, directory, get, all, run, setting, set, secret, setSecret, event, post, posts, insertPost, savePost, recover, close: () => db.close() };
 }

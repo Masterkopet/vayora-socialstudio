@@ -312,6 +312,10 @@ export const simpleStrings={
 "Connected":"Terhubung",
 "Not connected":"Belum terhubung",
 "Check failed":"Pengecekan gagal",
+"Backup":"Cadangan",
+"Back up now":"Cadangkan sekarang",
+"Backup saved.":"Cadangan tersimpan.",
+"Daily automatic copy. None yet.":"Salinan otomatis harian. Belum ada.",
 "Facebook access expires within 7 days. Reconnect the Page with a long-lived token so it does not stop.":"Akses Facebook berakhir dalam 7 hari. Sambungkan ulang Page dengan token jangka panjang agar tidak berhenti.",
 "Select all places":"Pilih semua tempat",
 "Rewrite all places":"Tulis ulang semua tempat",
@@ -611,6 +615,7 @@ export const simpleStrings={
 };
 export const simplePatterns=[
 [/^(.+) · Checked (.+)$/s,(_,d,t)=>`${d} · Dicek ${t}`],
+[/^Daily automatic copy · Last: (.+)$/s,(_,t)=>`Salinan otomatis harian · Terakhir: ${t}`],
 [/^The (Instagram|Facebook|YouTube|TikTok) connection check failed: (.+)$/s,(_,n,e)=>`Pengecekan koneksi ${n} gagal: ${e}`],
 [/^Gemini's daily quota is used up( \(this model has no free allowance on this key\))?(?:; also tried (.+?))?\. Daily limits reset at midnight Pacific time \(about 15:00 WIB\)\. Choose another model in Settings, turn on billing in Google AI Studio, or try again after the reset\.$/,(_,zero,list)=>`Kuota harian Gemini habis${zero?" (model ini tidak punya jatah gratis di kunci ini)":""}${list?"; juga dicoba "+list:""}. Batas harian direset tengah malam waktu Pasifik (sekitar 15:00 WIB). Pilih model lain di Pengaturan, aktifkan billing di Google AI Studio, atau coba lagi setelah reset.`],
 [/^Gemini's per-minute quota is reached(?: \(also tried (.+?)\))?\. Wait a minute and try again; Create post asks for one text per platform, so choosing fewer platforms uses less of it\.$/,(_,list)=>`Kuota per menit Gemini tercapai${list?" (juga dicoba "+list+")":""}. Tunggu semenit lalu coba lagi; Buat posting meminta satu teks per platform, jadi memilih lebih sedikit platform memakai lebih sedikit kuota.`],

@@ -120,6 +120,15 @@ try {
   assert.equal(await page.locator('.vs-content-card').count(), 0);
   assert.equal(runtime.store.post('T90').status, 'deleted'); assert.equal(runtime.store.post('T91').status, 'deleted');
 
+  // Recently deleted: the two bulk-deleted cards can be restored from the library.
+  await page.locator('[data-action="trash-toggle"]').click();
+  await page.locator('.vs-trash-list li').first().waitFor();
+  assert.equal(await page.locator('.vs-trash-list li').count(), 3, 'T01, T90 and T91 are listed');
+  await page.locator('[data-action="trash-restore:T90"]').click();
+  await page.locator('#vs-toast').filter({ hasText: 'Content restored' }).waitFor();
+  assert.equal(runtime.store.post('T90').status, 'draft');
+  await page.locator('.vs-content-card').first().waitFor();
+
   // Import: a photo offers Instagram, Facebook and TikTok; a video also YouTube.
   await page.goto('http://localhost:3216/import'); await page.locator('#pkg-page').waitFor();
   await page.locator('#pkg-files').setInputFiles([{ name: 'front.jpg', mimeType: 'image/jpeg', buffer: png }, { name: 'tour.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') }]);
