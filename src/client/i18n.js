@@ -340,6 +340,8 @@ const mainStrings={
 "Upload confirmed":"Unggahan dikonfirmasi",
 "Token connection did not succeed":"Koneksi dengan token belum berhasil",
 "Delete content":"Hapus konten",
+"This Page token does not expire.":"Token Page ini tidak kedaluwarsa.",
+"Token expires on":"Token berakhir pada",
 "Select":"Pilih",
 "Selected content":"Konten terpilih",
 "selected":"dipilih",

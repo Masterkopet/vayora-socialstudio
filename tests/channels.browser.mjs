@@ -32,6 +32,16 @@ try {
   await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').waitFor();
   await page.locator('#tab-settings-facebook').click();
   assert.ok(await page.locator('#fb-token-form').isVisible(), 'Facebook token form');
+  // The token status shows once a Page is connected: never expires, or the date it ends.
+  const panelText = () => page.locator('#panel-settings-facebook, [aria-labelledby="tab-settings-facebook"]').first().innerText();
+  runtime.store.setSecret('facebook.connection', { token: 'EAApagetoken1234567890', pageId: '111222', pageName: 'Vayora', invalid: false, expiresAt: 0 });
+  await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').click();
+  assert.match(await panelText(), /This Page token does not expire./);
+  runtime.store.setSecret('facebook.connection', { token: 'EAApagetoken1234567890', pageId: '111222', pageName: 'Vayora', invalid: false, expiresAt: Date.now() + 5 * 86400000 });
+  await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').click();
+  assert.match(await panelText(), /Token expires on/);
+  runtime.store.run("DELETE FROM settings WHERE key='facebook.connection'");
+  await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').click();
   await page.locator('#tab-settings-tiktok').click();
   assert.ok(await page.locator('#tt-config-form').isVisible(), 'TikTok app form');
   assert.equal(await page.locator('#tt-mode').inputValue(), 'inbox', 'the inbox is the default posting mode');
