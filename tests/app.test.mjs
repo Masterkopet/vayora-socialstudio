@@ -329,3 +329,17 @@ test('Check now: the health route is reachable over HTTP, owner-only, and the re
     assert.equal((await f.request('/api/health/check','POST',{},editor)).response.status,403);
   }finally{await f.cleanup();}
 });
+
+test('a stale failed health result is cleared when that connection is changed successfully, and kept when the change fails',async()=>{
+  const f=await fixture();
+  try{
+    const owner=await f.setup(),bad={ok:false,error:'Facebook Page permission needs to be reconnected.',checkedAt:new Date().toISOString()};
+    f.store.set('health',{facebook:bad,tiktok:{...bad,error:'x'}});
+    const failed=await f.request('/api/facebook/connect-token','POST',{token:''},owner);
+    assert.ok(failed.response.status>=400,'an invalid token is refused');
+    assert.deepEqual(Object.keys(f.store.setting('health',{})).sort(),['facebook','tiktok'],'a failed attempt keeps the alert');
+    assert.equal((await f.request('/api/facebook/disconnect','POST',{},owner)).response.status,200);
+    assert.deepEqual(Object.keys(f.store.setting('health',{})),['tiktok'],'only the changed platform is forgotten');
+    assert.deepEqual(Object.keys((await f.request('/api/workspace','GET',null,owner)).data.health),['tiktok']);
+  }finally{await f.cleanup();}
+});
