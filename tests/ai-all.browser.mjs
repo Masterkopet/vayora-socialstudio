@@ -62,6 +62,18 @@ try {
   await page.locator('[data-action="create-ai-all"]').click();
   await page.waitForFunction(() => !document.querySelector('.vs-ai-note[role="status"]'));
   assert.equal(calls, 2, 'rewriting every place is again a single request');
+  // Scheduling several places: spaced an hour apart, and a time that is already taken is flagged and blocks submitting.
+  await page.locator('[name="create-when"][value="scheduled"]').check();
+  const times = await page.locator('[data-create-time]').evaluateAll(els => els.map(e => e.value));
+  assert.deepEqual(times, ['09:00', '10:00', '11:00'], 'one hour apart');
+  assert.equal(await page.locator('[data-sched-clash]:visible').count(), 0);
+  await page.locator('[data-create-time="facebook"]').fill('09:00');
+  await page.locator('[data-sched-clash="facebook"]').waitFor({ state: 'visible' });
+  await page.locator('[data-sched-clash="instagram"]').waitFor({ state: 'visible' });
+  await page.locator('[data-create-approved]').evaluateAll(els => els.forEach(e => { e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); }));
+  assert.equal(await page.locator('[data-action="create-submit"]').isDisabled(), true, 'a clashing time cannot be submitted');
+  await page.locator('[data-create-time="facebook"]').fill('13:00');
+  await page.locator('[data-sched-clash="facebook"]').waitFor({ state: 'hidden' });
   if (errors.length) throw Error(errors.join('\n'));
   console.log('PASS one click selects all places and one AI request writes each place');
 } catch (error) { console.error('FAIL', error); process.exitCode = 1; } finally { await browser.close(); await server.close?.(); runtime.close?.(); process.exit(process.exitCode || 0); }

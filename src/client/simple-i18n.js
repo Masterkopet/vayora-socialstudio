@@ -312,6 +312,8 @@ export const simpleStrings={
 "Connected":"Terhubung",
 "Not connected":"Belum terhubung",
 "Check failed":"Pengecekan gagal",
+"Another post is already scheduled at this time. Choose a different time.":"Sudah ada konten terjadwal pada jam ini. Pilih jam lain.",
+"This day is already busy. Consider spreading your posts over other days.":"Hari ini sudah padat. Pertimbangkan menyebar konten ke hari lain.",
 "Backup":"Cadangan",
 "Back up now":"Cadangkan sekarang",
 "Backup saved.":"Cadangan tersimpan.",
