@@ -179,6 +179,30 @@ export function createApp(options={}) {
  app.post('/api/backup',auth.admin,(_req,res)=>res.json({backup:store.backup()}));
  // Content that was deleted in the last 30 days can be brought back (as a draft, or as published when it was already online).
  app.post('/api/posts/:id/undelete',(req,res)=>{const item=store.post(req.params.id);if(!item||item.status!=='deleted')throw error('This content is not deleted.',404);const saved=store.savePost({...item,status:item.mediaId?'published':'draft',approved:false,approvedBy:null,approvedAt:null,scheduleAt:null,deletedAt:null,deletedBy:null},item.revision,{reason:'edit',actor:req.user.id});store.event(saved.id,'Content restored',saved.title,'change',req.user.id);res.json(views(saved));});
+  // Schedules existing drafts at the given times so they post by themselves. The caller confirms that the content was reviewed
+ // (`approved: true`); a post whose media, caption or format is not publishable is left as it is and reported.
+ app.post('/api/posts/bulk-schedule',(req,res)=>{
+   const b=req.body||{};if(b.approved!==true)throw error('Review the content and confirm it may go live before scheduling.');
+   const items=(Array.isArray(b.items)?b.items:[]).slice(0,100);if(!items.length)throw error('Select at least one post.');
+   const scheduled=[],skipped=[],usedNow=new Set();
+   for(const row of items){
+     const id=String(row?.id||''),item=store.post(id);
+     if(!item||item.status==='deleted'){skipped.push({id,reason:'Not found.'});continue;}
+     if(['published','processing','uncertain'].includes(item.status)||item.job?.publishRequested||item.mediaId){skipped.push({id,reason:'The post is locked.'});continue;}
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(row.date))||!/^\d{2}:\d{2}$/.test(String(row.time))){skipped.push({id,reason:'Choose a valid date and time.'});continue;}
+     const date=new Date(`${row.date}T${row.time}:00+07:00`);
+     if(!Number.isFinite(date.getTime())||date.getTime()<Date.now()+30000){skipped.push({id,reason:'The schedule must be at least 30 seconds in the future.'});continue;}
+     const scheduleAt=date.toISOString();
+     if(usedNow.has(scheduleAt)||store.get("SELECT id FROM posts WHERE schedule_at=? AND status='scheduled' AND id<>?",scheduleAt,id)){skipped.push({id,reason:'This time is already used by another post.'});continue;}
+     const ready=postReadiness(store,{...item,approved:true},instagram,youtube,{facebook,tiktok});
+     if(!ready.contentReady){skipped.push({id,reason:(ready.checks.find(c=>c.required&&!c.ok&&c.id!=='live'&&c.id!=='approval')?.detail)||'The content is not ready to publish.'});continue;}
+     try{
+       const saved=store.savePost({...item,status:'scheduled',approved:true,approvedBy:req.user.id,approvedAt:new Date().toISOString(),scheduleAt,date:row.date,time:row.time,error:'',errorCode:'',job:null},item.revision,{reason:'edit',actor:req.user.id});
+       store.event(saved.id,'Schedule saved',saved.title,'change',req.user.id);usedNow.add(scheduleAt);scheduled.push(id);
+     }catch(e){skipped.push({id,reason:e.message});}
+   }
+   res.json({scheduled,skipped});
+ });
  // Move several posts back to Draft or to Needs review at once. "Ready" is deliberately not offered here: it needs a person to
  // review and approve each post's media and caption. Moving a scheduled post out of the queue cancels its schedule.
  app.post('/api/posts/bulk-status',(req,res)=>{

@@ -98,7 +98,7 @@ html{background:#edf2f7}body{margin:0;padding:24px;font-family:'Segoe UI',Arial,
 #vayora-studio-complete .vs-card-open{display:block;padding:0;border:0;background:none;text-align:left;width:100%;color:inherit;font:inherit;flex:1;cursor:pointer;border-radius:12px}
 #vayora-studio-complete .vs-card-open:focus-visible{outline:3px solid #ffb600;outline-offset:-3px}
 #vayora-studio-complete .vs-card-actions{display:flex;gap:7px;padding:0 12px 12px;flex-wrap:wrap}
-#vayora-studio-complete .vs-card-actions .vs-button{flex:1;font-size:11px;padding:8px;min-width:0}
+#vayora-studio-complete .vs-card-actions .vs-button{flex:1 1 auto;font-size:11px;padding:8px;min-width:max-content;white-space:nowrap;justify-content:center}
 #vayora-studio-complete .vs-card-actions .vs-button.vs-danger{color:#a83636;border-color:#e8c4c4;flex:0 0 auto}
 #vayora-studio-complete .vs-content-card{position:relative}
 #vayora-studio-complete .vs-pick{position:absolute;top:8px;right:8px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(10,30,60,.25);cursor:pointer}

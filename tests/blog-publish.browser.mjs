@@ -28,6 +28,13 @@ try {
   await page.locator('#auth-password').fill(password); await page.locator('#auth-confirm').fill(password);
   await page.locator('#auth-submit').click(); await page.locator('#vs-title').waitFor();
   await page.goto('http://localhost:3223/blog');
+  // One click plans every waiting draft on the recommended rhythm (Tue and Fri, 09:00 WIB).
+  await page.locator('[data-action="blog-plan-drafts"]').click();
+  await page.locator('#blog-planner').waitFor();
+  assert.match(await page.locator('#blog-planner').innerText(), /Recommended: 2 articles a week \(Tue and Fri\) at 09:00 WIB/);
+  assert.equal(await page.locator('#blog-plan-times').inputValue(), '09:00');
+  assert.deepEqual(await page.locator('[data-blog-day]:checked').evaluateAll(els => els.map(e => e.dataset.blogDay).sort()), ['2', '5']);
+  await page.locator('[data-action="blog-plan-close"]').click();
   await page.locator(`[data-action="blog-open:${article.id}"]`).first().click();
   await page.locator('#blog-editor').waitFor();
   const publish = page.locator('[data-action="blog-publish"]');

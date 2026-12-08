@@ -405,3 +405,29 @@ test('alert settings: owner-only, secrets never come back, and the test message 
     assert.equal((await f.request('/api/notify/config','POST',{webhookUrl:'https://x.example.com/y'},editor)).response.status,403);
   }finally{await f.cleanup();}
 });
+
+test('bulk schedule: ready drafts get their slots and go to the queue, unready ones are reported and stay drafts',async()=>{
+  const {mkdir,writeFile}=await import('node:fs/promises');const {mediaPath}=await import('../src/media.mjs');
+  const f=await fixture();
+  try{
+    const owner=await f.setup();
+    f.store.run('INSERT INTO media(id,path,mime,name,size,width,height,duration,created_at) VALUES(?,?,?,?,?,?,?,?,?)','m1','m1.jpg','image/jpeg','m1.jpg',9,1080,1080,null,new Date().toISOString());
+    const media=f.store.get('SELECT * FROM media WHERE id=?','m1');await mkdir(path.dirname(mediaPath(f.store,media)),{recursive:true});await writeFile(mediaPath(f.store,media),Buffer.from('fakebytes'));
+    const base={title:'Judul',caption:'Caption Vayora',alt:'',category:'x',goal:'y',coverId:null,coverTime:null,format:'Gambar'};
+    f.store.insertPost({...base,id:'I01',status:'draft',mediaIds:['m1']});
+    f.store.insertPost({...base,id:'I02',status:'draft',mediaIds:['m1']});
+    f.store.insertPost({...base,id:'I03',status:'draft',mediaIds:[]});
+    f.store.insertPost({...base,id:'I04',status:'draft',mediaIds:['m1'],caption:''});
+    const day=n=>new Date(Date.now()+n*86400000+7*3600000).toISOString().slice(0,10);
+    const items=[{id:'I01',date:day(2),time:'19:00'},{id:'I02',date:day(2),time:'19:00'},{id:'I03',date:day(3),time:'19:00'},{id:'I04',date:day(4),time:'19:00'},{id:'I99',date:day(5),time:'19:00'}];
+    assert.equal((await f.request('/api/posts/bulk-schedule','POST',{items},owner)).response.status,400,'the content must be confirmed as reviewed');
+    const out=await f.request('/api/posts/bulk-schedule','POST',{approved:true,items},owner);
+    assert.equal(out.response.status,200);
+    assert.deepEqual(out.data.scheduled,['I01']);
+    assert.deepEqual(out.data.skipped.map(x=>x.id).sort(),['I02','I03','I04','I99']);
+    assert.match(out.data.skipped.find(x=>x.id==='I02').reason,/already used/);
+    const s=f.store.post('I01');assert.equal(s.status,'scheduled');assert.equal(s.approved,true);assert.equal(s.scheduleAt,new Date(`${day(2)}T19:00:00+07:00`).toISOString());
+    for(const id of ['I02','I03','I04'])assert.equal(f.store.post(id).status,'draft');
+    const past=await f.request('/api/posts/bulk-schedule','POST',{approved:true,items:[{id:'I02',date:'2020-01-01',time:'19:00'}]},owner);assert.match(past.data.skipped[0].reason,/30 seconds/);
+  }finally{await f.cleanup();}
+});
