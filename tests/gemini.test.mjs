@@ -258,3 +258,29 @@ test('one request writes every selected platform from the same media, each with 
     await assert.rejects(() => none.draftAll({ platforms: ['instagram', 'facebook'], mediaIds: [f.media.id] }), e => e.status === 502);
   } finally { await f.cleanup(); }
 });
+
+test('blog images fall back to the other provider when the chosen one fails, and say so', async () => {
+  const f = await fixture();
+  try {
+    const wide = await sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#00285C' } }).png().toBuffer();
+    const urls = []; let geminiDown = true, openaiDown = false;
+    const ai = createAssistant(f.store, { fetch: async (url, init) => {
+      urls.push(String(url));
+      if (String(url).includes('generativelanguage')) return geminiDown ? Response.json({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }, { status: 429 }) : Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: wide.toString('base64') } }] } }] });
+      return openaiDown ? Response.json({ error: { message: 'Incorrect API key provided' } }, { status: 401 }) : Response.json({ data: [{ b64_json: wide.toString('base64') }] });
+    } });
+    ai.configure({ geminiKey: KEY, apiKey: 'sk-test-openai-key-123456', imageProvider: 'gemini' });
+    const media = await ai.heroImage({ prompt: 'Photorealistic editorial photo of a villa bedroom' });
+    assert.equal(urls.filter(u => u.includes('generativelanguage')).length, 1, 'Gemini was tried first');
+    assert.equal(urls.at(-1), 'https://api.openai.com/v1/images/generations', 'then OpenAI');
+    assert.ok(Math.abs(media.width / media.height - 16 / 9) < 0.02);
+    assert.match(f.store.get("SELECT detail FROM events WHERE title='Image provider fallback'").detail, /gemini image provider failed.*made with openai/);
+    // Both down: the preferred provider's error is the one reported.
+    ready(f.store); openaiDown = true;
+    await assert.rejects(() => ai.heroImage({ prompt: 'Photorealistic editorial photo of a villa bedroom' }), e => !/OpenAI/.test(e.message) || /Gemini|quota|limit|busy/i.test(e.message));
+    // Chosen provider healthy: the other one is never called.
+    ready(f.store); geminiDown = false; urls.length = 0;
+    await ai.heroImage({ prompt: 'Photorealistic editorial photo of a villa bedroom' });
+    assert.ok(urls.every(u => u.includes('generativelanguage')));
+  } finally { await f.cleanup(); }
+});

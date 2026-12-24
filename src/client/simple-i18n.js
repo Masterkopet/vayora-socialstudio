@@ -319,6 +319,7 @@ export const simpleStrings={
 "This day is already busy. Consider spreading your posts over other days.":"Hari ini sudah padat. Pertimbangkan menyebar konten ke hari lain.",
 "Backup":"Cadangan",
 "Back up now":"Cadangkan sekarang",
+"Download backup":"Unduh cadangan",
 "Backup saved.":"Cadangan tersimpan.",
 "Daily automatic copy. None yet.":"Salinan otomatis harian. Belum ada.",
 "Facebook access expires within 7 days. Reconnect the Page with a long-lived token so it does not stop.":"Akses Facebook berakhir dalam 7 hari. Sambungkan ulang Page dengan token jangka panjang agar tidak berhenti.",

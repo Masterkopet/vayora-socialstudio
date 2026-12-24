@@ -359,9 +359,13 @@ export function createAssistant(store,options={}) {
   // Blog hero image from a text prompt with the Gemini image model, cropped to 16:9 and stored like any uploaded image.
   async function heroImage(body) {
     const prompt=str(body.prompt,1500);if(prompt.length<12)throw fail('Describe the image you want, at least 12 characters.');
-    const c=config(),provider=heroProvider(c);
-    if(provider==='gemini'&&!c.geminiKey)throw fail('Connect the Gemini API in Settings to generate images (or choose OpenAI as the image provider).',422);
-    if(provider==='openai'&&!c.apiKey)throw fail('Connect the OpenAI API in Settings to generate images (or choose Gemini as the image provider).',422);
+    // The chosen provider is tried first; if it fails (quota used up, key rejected, no image returned) and the other one is
+    // connected too, the other one is tried before giving up.
+    const c=config(),first=heroProvider(c),other=first==='gemini'?'openai':'gemini',has=p=>p==='gemini'?!!c.geminiKey:!!c.apiKey;
+    // A chosen provider without a key is a setup mistake and is reported as such; the fallback is only for failures while generating.
+    const order=has(first)?[first,...(has(other)?[other]:[])]:[];
+    if(!order.length)throw fail(first==='gemini'?'Connect the Gemini API in Settings to generate images (or choose OpenAI as the image provider).':'Connect the OpenAI API in Settings to generate images (or choose Gemini as the image provider).',422);
+    const generate=async provider=>{
     const model=provider==='openai'?(c.openaiImageModel||OPENAI_IMAGE_DEFAULT_MODEL):(c.geminiImageModel||GEMINI_IMAGE_DEFAULT_MODEL),wide='Wide 16:9 landscape blog header image. No text, letters, logos or watermarks in the picture.';
     let encoded;
     if(provider==='openai'){
@@ -373,8 +377,14 @@ export function createAssistant(store,options={}) {
     const parts=result.candidates?.[0]?.content?.parts||[],part=parts.find(p=>(p.inlineData||p.inline_data)?.data);encoded=(part?.inlineData||part?.inline_data)?.data;
     if(typeof encoded!=='string'||encoded.length>30*1024*1024)throw fail(result.candidates?.[0]?.finishReason==='SAFETY'||result.promptFeedback?.blockReason?'Gemini refused to create this image. Reword the prompt.':'Gemini did not return an image. Try again or upload your own.',502);
     }
+    return {encoded,model};
+    };
+    let encoded,model,provider,firstError;
+    for(const p of order){try{if(firstError)store.set('assistant.lastRequest',0);/* the same request, not a new one: skip the pause between requests */({encoded,model}=await generate(p));provider=p;break;}catch(e){firstError=firstError||e;}}
+    if(!provider)throw firstError;
+    if(provider!==first)store.event(null,'Image provider fallback','The '+first+' image provider failed, so the image was made with '+provider+'. '+String(firstError?.message||'').slice(0,200),'change');
     let png;try{png=await sharp(Buffer.from(encoded,'base64'),{limitInputPixels:40000000}).resize(1600,900,{fit:'cover'}).png().toBuffer();}catch{throw fail('The generated image could not be read. Try again.',502);}
-    return registerImage(store,png,'blog-hero-'+Date.now()+'.png',{kind:'ai-hero',provider,model,prompt:prompt.slice(0,500)});
+    return registerImage(store,png,'blog-hero-'+Date.now()+'.png',{kind:'ai-hero',provider,model,prompt:prompt.slice(0,500),...(provider!==first?{fallbackFrom:first}:{})});
   }
   return {status,configure,caption,background,draft,draftAll,article,checkGemini,geminiModels,heroImage};
 }
