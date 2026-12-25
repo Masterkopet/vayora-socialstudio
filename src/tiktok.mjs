@@ -13,7 +13,9 @@ import { publicHTTPS } from './instagram.mjs';
 // TikTok app (scope video.upload, no audit and no privacy rules). "direct" posts straight to the profile (scope video.publish);
 // until TikTok audits the app, Direct Post is only allowed for a private account with visibility SELF_ONLY, and TikTok rejects
 // anything else.
-const SCOPES = ['user.info.basic', 'video.publish', 'video.upload'];
+// Inbox mode only needs video.upload. video.publish belongs to Direct Post, which TikTok grants after an app review, so asking for it
+// in inbox mode made the TikTok login page refuse the connection for every app that was not approved yet.
+const scopesFor = mode => mode === 'direct' ? ['user.info.basic', 'video.publish', 'video.upload'] : ['user.info.basic', 'video.upload'];
 const API = 'https://open.tiktokapis.com';
 export const TIKTOK_PRIVACY = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'];
 export const TIKTOK_CAPTION_MAX = 2200, TIKTOK_PHOTO_TITLE_MAX = 90, TIKTOK_PHOTOS_MAX = 35;
@@ -61,7 +63,7 @@ export function createTikTok(store, getPublicBase, options = {}) {
       configured: !!(c.clientKey && c.clientSecret), clientKey: c.clientKey, callbackUrl: getPublicBase() ? redirectUri() : null, publicUrlReady: publicHTTPS(getPublicBase()),
       connected: !!link?.refreshToken && !link.invalid && (link.refreshExpiresAt || Infinity) > Date.now(),
       displayName: link?.displayName || null, username: link?.username || null, privacyOptions: link?.privacyOptions || [], maxDuration: link?.maxDuration || null,
-      mode: c.mode, privacy: c.privacy, brandOrganic: c.brandOrganic, error: link?.invalid ? 'TikTok permission needs to be reconnected.' : null,
+      mode: c.mode, privacy: c.privacy, brandOrganic: c.brandOrganic, error: link?.invalid ? 'TikTok permission needs to be reconnected.' : link && c.mode === 'direct' && Array.isArray(link.scope) && !link.scope.includes('video.publish') ? 'Direct Post needs another permission. Press Reconnect TikTok and allow posting.' : null,
     };
   }
 
@@ -106,7 +108,7 @@ export function createTikTok(store, getPublicBase, options = {}) {
     store.run('DELETE FROM oauth_states WHERE expires<?', Date.now());
     store.run('INSERT INTO oauth_states(hash,user_id,session_hash,expires) VALUES(?,?,?,?)', hash('tt:' + state), userId, sessionHash, Date.now() + 600000);
     const url = new URL('https://www.tiktok.com/v2/auth/authorize/');
-    Object.entries({ client_key: c.clientKey, scope: SCOPES.join(','), response_type: 'code', redirect_uri: redirectUri(), state }).forEach(([k, v]) => url.searchParams.set(k, v));
+    Object.entries({ client_key: c.clientKey, scope: scopesFor(c.mode).join(','), response_type: 'code', redirect_uri: redirectUri(), state }).forEach(([k, v]) => url.searchParams.set(k, v));
     return url.href;
   }
 
@@ -126,11 +128,13 @@ export function createTikTok(store, getPublicBase, options = {}) {
     const grant = await request(API + '/v2/oauth/token/', form({ client_key: c.clientKey, client_secret: c.clientSecret, code: String(code), grant_type: 'authorization_code', redirect_uri: redirectUri() }));
     if (typeof grant.access_token !== 'string' || !grant.access_token || !grant.refresh_token) throw fail('TikTok did not grant access permission.', 'INVALID_TOKEN');
     const granted = String(grant.scope || '').split(',');
-    if (!granted.includes('video.publish')) throw fail('TikTok did not grant posting permission. Connect again and allow posting.', 'SCOPE_MISSING');
-    const creator = await readCreator(grant.access_token);
+    const direct = c.mode === 'direct';
+    if (!granted.includes(direct ? 'video.publish' : 'video.upload')) throw fail(direct ? 'TikTok did not grant posting permission. Connect again and allow posting, or switch to the inbox mode.' : 'TikTok did not grant upload permission. Connect again and allow it.', 'SCOPE_MISSING');
+    // The creator rules (visibility, length) only exist for Direct Post and need video.publish; inbox mode skips them.
+    const creator = direct ? await readCreator(grant.access_token) : { username: null, displayName: null, privacyOptions: [], maxDuration: null };
     let displayName = creator.displayName;
     if (!displayName) { try { displayName = (await api('/v2/user/info/?fields=open_id,display_name', undefined, grant.access_token)).user?.display_name || null; } catch { /* optional */ } }
-    store.setSecret('tiktok.connection', { accessToken: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in || 86400) * 1000, refreshToken: grant.refresh_token, refreshExpiresAt: Date.now() + Number(grant.refresh_expires_in || 31536000) * 1000, openId: grant.open_id || null, displayName: displayName || 'TikTok account', username: creator.username, privacyOptions: creator.privacyOptions, maxDuration: creator.maxDuration, invalid: false, connectedAt: Date.now() });
+    store.setSecret('tiktok.connection', { accessToken: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in || 86400) * 1000, refreshToken: grant.refresh_token, refreshExpiresAt: Date.now() + Number(grant.refresh_expires_in || 31536000) * 1000, openId: grant.open_id || null, displayName: displayName || 'TikTok account', username: creator.username, privacyOptions: creator.privacyOptions, maxDuration: creator.maxDuration, invalid: false, scope: granted, connectedAt: Date.now() });
     store.event(null, 'TikTok connected', `Account ${creator.username ? '@' + creator.username : displayName || ''} connected.`.replace(/\s+\./, '.'), 'connection', userId);
     return status();
   }
@@ -147,6 +151,11 @@ export function createTikTok(store, getPublicBase, options = {}) {
   }
 
   async function check() {
+    if (config().mode !== 'direct') { // inbox mode: the account itself is the only thing to confirm
+      const token = await accessToken(); const name = (await api('/v2/user/info/?fields=open_id,display_name', undefined, token)).user?.display_name;
+      if (name && name !== connection()?.displayName) store.setSecret('tiktok.connection', { ...connection(), displayName: name });
+      return status();
+    }
     const creator = await readCreator(await accessToken());
     store.setSecret('tiktok.connection', { ...connection(), username: creator.username || connection().username, displayName: creator.displayName || connection().displayName, privacyOptions: creator.privacyOptions, maxDuration: creator.maxDuration });
     return status();

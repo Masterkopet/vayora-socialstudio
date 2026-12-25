@@ -31,6 +31,9 @@ try {
   // Settings: Facebook and TikTok tabs.
   await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').waitFor();
   await page.locator('#tab-settings-facebook').click();
+  assert.ok(await page.locator('#fb-config-form').isVisible(), 'Meta app form is open until it is saved');
+  assert.equal(await page.locator('[data-action="fb-connect"]').count(), 0, 'no Connect button before the Meta app is saved');
+  await page.getByText('Or paste an access token').click();
   assert.ok(await page.locator('#fb-token-form').isVisible(), 'Facebook token form');
   assert.equal(await page.locator('#notify-form').count(), 1, 'the owner can set up alerts outside the app');
   // The token status shows once a Page is connected: never expires, or the date it ends.

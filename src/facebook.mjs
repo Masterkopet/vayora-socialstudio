@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { hash } from './store.mjs';
 import { publicHTTPS, metaReason } from './instagram.mjs';
 
 // Facebook Page publishing through the Graph API (graph.facebook.com). The API can only post to a Page, never to a personal
@@ -11,10 +13,18 @@ export function createFacebook(store, getConfig, options = {}) {
   const transport = options.fetch || fetch;
   const version = () => getConfig().version || 'v27.0';
   const connection = () => store.secret('facebook.connection');
+  // The Meta app used for Facebook Login. The Instagram login in Studio uses an Instagram App ID, which is a different number, so Facebook
+  // has its own fields; the Instagram ones stay as a fallback for workspaces that entered the Meta app there.
+  function appConfig() {
+    const saved = store.secret('facebook.config', {}), g = getConfig();
+    return { appId: process.env.FACEBOOK_APP_ID || saved.appId || g.appId || '', appSecret: process.env.FACEBOOK_APP_SECRET || saved.appSecret || g.appSecret || '', pageId: saved.pageId || '', own: !!(process.env.FACEBOOK_APP_ID || saved.appId) };
+  }
+  const redirectUri = () => `${String(getConfig().publicBase || '').replace(/\/$/, '')}/auth/facebook/callback`;
 
   function status() {
     const c = connection();
-    return { connected: !!c?.token && !c.invalid, pageId: c?.pageId || null, pageName: c?.pageName || null, publicUrlReady: publicHTTPS(getConfig().publicBase), error: c?.invalid ? 'Facebook Page permission needs to be reconnected.' : null, expiresAt: c?.expiresAt ?? null };
+    const lapsed = typeof c?.expiresAt === 'number' && c.expiresAt > 0 && c.expiresAt < Date.now(), a = appConfig();
+    return { connected: !!c?.token && !c.invalid && !lapsed, pageId: c?.pageId || null, pageName: c?.pageName || null, publicUrlReady: publicHTTPS(getConfig().publicBase), error: c?.invalid ? 'Facebook Page permission needs to be reconnected.' : lapsed ? 'The Facebook token has expired. Connect the Page again.' : null, expiresAt: c?.expiresAt ?? null, configured: !!(a.appId && a.appSecret), appId: a.own ? a.appId : '', pageSetting: a.pageId, callbackUrl: getConfig().publicBase ? redirectUri() : null };
   }
 
   async function request(url, init = {}, { token } = {}) {
@@ -40,7 +50,7 @@ export function createFacebook(store, getConfig, options = {}) {
   // A short-lived user token (about an hour) becomes a long-lived one (about 60 days); the Page tokens that come from a long-lived user
   // token do not expire. Needs the Meta App ID and Secret; any failure just keeps the token as it was pasted.
   async function longLived(token) {
-    const { appId, appSecret } = getConfig();
+    const { appId, appSecret } = appConfig();
     if (!appId || !appSecret) return token;
     try {
       const body = await request(`https://graph.facebook.com/${version()}/oauth/access_token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: appId, client_secret: appSecret, fb_exchange_token: token }) });
@@ -49,13 +59,15 @@ export function createFacebook(store, getConfig, options = {}) {
   }
   // When the token expires: 0 means never, a timestamp (ms) otherwise, null when Meta cannot tell us.
   async function expiry(token) {
-    const { appId, appSecret } = getConfig();
-    if (!appId || !appSecret) return null;
-    try {
-      const url = new URL(`https://graph.facebook.com/${version()}/debug_token`); url.searchParams.set('input_token', token); url.searchParams.set('access_token', `${appId}|${appSecret}`);
-      const data = (await request(url)).data || {};
-      return typeof data.expires_at === 'number' ? (data.expires_at === 0 ? 0 : data.expires_at * 1000) : null;
-    } catch { return null; }
+    const { appId, appSecret } = appConfig();
+    for (const inspector of [appId && appSecret ? `${appId}|${appSecret}` : '', token].filter(Boolean)) {
+      try {
+        const url = new URL(`https://graph.facebook.com/${version()}/debug_token`); url.searchParams.set('input_token', token); url.searchParams.set('access_token', inspector);
+        const data = (await request(url)).data || {};
+        if (typeof data.expires_at === 'number') return data.expires_at === 0 ? 0 : data.expires_at * 1000;
+      } catch { /* try the next way to ask */ }
+    }
+    return null;
   }
 
   // A Page token answers `me` as the Page; a user token lists its Pages (each with its own Page token) under me/accounts.
@@ -63,7 +75,7 @@ export function createFacebook(store, getConfig, options = {}) {
     const token = typeof rawToken === 'string' ? rawToken.trim() : '';
     if (!token) throw fail('Paste the access token from Meta first.', 'TOKEN_REQUIRED', 400);
     if (token.length < 20 || token.length > 2048 || !/^[A-Za-z0-9_.|-]+$/.test(token)) throw fail('Token format not recognized. Copy the whole token again.', 'TOKEN_FORMAT', 400);
-    const pageId = rawPageId == null ? '' : String(rawPageId).trim();
+    const pageId = rawPageId == null || String(rawPageId).trim() === '' ? appConfig().pageId : String(rawPageId).trim();
     if (pageId && !/^\d{5,25}$/.test(pageId)) throw fail('The Page ID must be a number (5–25 digits).', 'PAGE_ID_FORMAT', 400);
     let pages = null;
     const userToken = await longLived(token);
@@ -92,6 +104,43 @@ export function createFacebook(store, getConfig, options = {}) {
     store.event(null, 'Facebook connected', `Page ${check.name || page.name} connected.`, 'connection', userId);
     return status();
   }
+  function saveConfig({ appId, appSecret, pageId }) {
+    const previous = store.secret('facebook.config', {});
+    const id = appId === undefined ? previous.appId || '' : String(appId || '').trim(), secret = String(appSecret || previous.appSecret || '').trim(), page = pageId === undefined ? previous.pageId || '' : String(pageId || '').trim();
+    if (id && !/^\d{5,25}$/.test(id)) throw fail('The App ID is a number. Copy it from the Meta app settings (Basic).', 'FACEBOOK_CONFIG', 400);
+    if (secret && !/^[A-Za-z0-9]{16,64}$/.test(secret)) throw fail('Invalid App Secret. Copy it from the Meta app settings (Basic).', 'FACEBOOK_CONFIG', 400);
+    if (page && !/^\d{5,25}$/.test(page)) throw fail('The Page ID must be a number (5–25 digits).', 'PAGE_ID_FORMAT', 400);
+    store.setSecret('facebook.config', { appId: id, appSecret: secret, pageId: page });
+    return status();
+  }
+
+  // "Connect with Facebook": the owner approves on Facebook, Studio receives a code and swaps it for a user token, which connectToken
+  // turns into a long-lived one and then into the Page's own token that does not expire. Nothing has to be pasted.
+  function start(userId, sessionHash) {
+    const a = appConfig();
+    if (!a.appId || !a.appSecret) throw fail('Enter the Meta App ID and App Secret first.', 'FACEBOOK_NOT_CONFIGURED');
+    if (!/^https:\/\//.test(String(getConfig().publicBase || ''))) throw fail('The Facebook connection needs a public HTTPS address.', 'PUBLIC_URL_REQUIRED');
+    const state = randomBytes(32).toString('hex');
+    store.run('DELETE FROM oauth_states WHERE expires<?', Date.now());
+    store.run('INSERT INTO oauth_states(hash,user_id,session_hash,expires) VALUES(?,?,?,?)', hash('fb:' + state), userId, sessionHash, Date.now() + 600000);
+    const url = new URL(`https://www.facebook.com/${version()}/dialog/oauth`);
+    Object.entries({ client_id: a.appId, redirect_uri: redirectUri(), state, response_type: 'code', scope: 'pages_show_list,pages_manage_posts,pages_read_engagement' }).forEach(([k, v]) => url.searchParams.set(k, v));
+    return url.href;
+  }
+  async function callback({ state, code, error }, userId, sessionHash) {
+    if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)) throw fail('Invalid connection request. Start again from Settings.', 'INVALID_STATE');
+    const row = store.get('SELECT * FROM oauth_states WHERE hash=?', hash('fb:' + state));
+    if (!row || row.user_id !== userId || row.session_hash !== sessionHash || row.expires < Date.now()) throw fail('The connection request expired or came from a different session.', 'INVALID_STATE');
+    store.run('DELETE FROM oauth_states WHERE hash=?', hash('fb:' + state));
+    if (error) throw fail(error === 'access_denied' ? 'Facebook connection cancelled.' : 'Facebook refused the connection.', 'OAUTH_CANCELLED');
+    if (!code || String(code).length > 2048) throw fail('Invalid Facebook connection code.', 'INVALID_CODE');
+    const a = appConfig(), url = new URL(`https://graph.facebook.com/${version()}/oauth/access_token`);
+    Object.entries({ client_id: a.appId, client_secret: a.appSecret, redirect_uri: redirectUri(), code: String(code) }).forEach(([k, v]) => url.searchParams.set(k, v));
+    const grant = await request(url);
+    if (typeof grant.access_token !== 'string' || !grant.access_token) throw fail('Facebook did not grant access.', 'INVALID_TOKEN');
+    return connectToken(grant.access_token, userId);
+  }
+
   async function check() { const c = connection(); if (!c) throw fail('Facebook is not connected.', 'NOT_CONNECTED'); const page = await graph(c.pageId, { fields: 'id,name' }); if (page.name && page.name !== c.pageName) store.setSecret('facebook.connection', { ...c, pageName: page.name }); return status(); }
   function disconnect() { store.run("DELETE FROM settings WHERE key='facebook.connection'"); }
 
@@ -166,5 +215,5 @@ export function createFacebook(store, getConfig, options = {}) {
     item.status = 'uncertain'; item.error = 'Facebook does not show this post yet. Check the Page before trying again.'; return store.savePost(item);
   }
 
-  return { status, connectToken, check, disconnect, run, reconcile, graph };
+  return { status, saveConfig, start, callback, connectToken, check, disconnect, run, reconcile, graph };
 }

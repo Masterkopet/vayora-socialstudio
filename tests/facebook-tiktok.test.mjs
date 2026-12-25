@@ -139,6 +139,9 @@ test('TikTok OAuth: Client Key config, session-bound state, posting scope requir
     assert.throws(() => tt.saveConfig({ clientKey: 'bad key!', clientSecret: 'x' }), /Invalid Client Key/);
     assert.throws(() => tt.start('u', 's'), /Client Key and Client Secret/);
     tt.saveConfig({ clientKey: 'awclientkey123', clientSecret: 'secret-fixture' });
+    // Inbox mode (the default) only asks for upload permission, which TikTok grants without the Direct Post review.
+    assert.equal(new URL(tt.start('u', 's')).searchParams.get('scope'), 'user.info.basic,video.upload');
+    tt.saveConfig({ mode: 'direct' });
     const url = new URL(tt.start('u', 's'));
     assert.equal(url.origin + url.pathname, 'https://www.tiktok.com/v2/auth/authorize/');
     assert.equal(url.searchParams.get('scope'), 'user.info.basic,video.publish,video.upload');
@@ -150,6 +153,19 @@ test('TikTok OAuth: Client Key config, session-bound state, posting scope requir
     assert.equal(s.privacy, '', 'no visibility is chosen for the person');
     assert.throws(() => tt.saveConfig({ privacy: 'EVERYONE' }), /Invalid TikTok visibility/);
     assert.equal(tt.saveConfig({ privacy: 'SELF_ONLY' }).privacy, 'SELF_ONLY');
+    // Inbox mode connects with only the upload scope granted and does not ask for creator rules.
+    const lean = tiktokApi(); lean.fetch.inboxScope = true;
+    const w2 = await workspace();
+    try {
+      const inboxApi = { fetch: async (u, i = {}) => { const url = new URL(u); if (url.pathname === '/v2/oauth/token/') return Response.json({ access_token: 'a', expires_in: 86400, refresh_token: 'r', refresh_expires_in: 31536000, scope: 'user.info.basic,video.upload' }); if (url.pathname === '/v2/user/info/') return Response.json({ data: { user: { display_name: 'Vayora' } }, error: { code: 'ok', message: '' } }); throw new Error('Unexpected TikTok request ' + url.pathname); } };
+      const inbox = createTikTok(w2.store, () => BASE, inboxApi);
+      inbox.saveConfig({ clientKey: 'awclientkey123', clientSecret: 'secret-fixture' });
+      const st = new URL(inbox.start('u', 's')).searchParams.get('state');
+      const ok = await inbox.callback({ state: st, code: 'c' }, 'u', 's');
+      assert.deepEqual([ok.connected, ok.displayName, ok.error], [true, 'Vayora', null]);
+      inbox.saveConfig({ mode: 'direct' });
+      assert.match(inbox.status().error, /Direct Post needs another permission/, 'switching to Direct Post asks for a reconnect');
+    } finally { await w2.cleanup(); }
     assert.equal(tt.saveConfig({ clientKey: 'anotherkey999' }).connected, false, 'a different app drops the old connection');
   } finally { await w.cleanup(); }
 });
@@ -320,5 +336,58 @@ test('Facebook: with the Meta App configured, a pasted user token is exchanged f
     seen.length = 0; const plain = createFacebook(w.store, getConfig, { fetch: meta().fetch });
     assert.equal((await plain.connectToken('EAAusertoken1234567890', 'u')).expiresAt, null);
     assert.ok(!seen.includes('oauth/access_token'));
+  } finally { await w.cleanup(); }
+});
+
+test('Facebook: Connect with Facebook swaps the code for a long-lived Page token, with the Meta app saved on its own', async () => {
+  const w = await workspace();
+  try {
+    const seen = [];
+    const fetch = async (url, init = {}) => {
+      const u = new URL(url), p = u.pathname.replace(/^\/v27\.0\//, ''); seen.push(p);
+      if (p === 'oauth/access_token' && u.searchParams.get('code')) { assert.equal(u.searchParams.get('client_id'), '1234567890'); assert.equal(u.searchParams.get('redirect_uri'), BASE + '/auth/facebook/callback'); return Response.json({ access_token: 'EAAshorttoken1234567890' }); }
+      if (p === 'oauth/access_token') { const b = Object.fromEntries(new URLSearchParams(init.body)); assert.equal(b.grant_type, 'fb_exchange_token'); assert.equal(b.client_id, '1234567890'); return Response.json({ access_token: 'EAAlongtoken12345678901' }); }
+      if (p === 'me/accounts') return Response.json({ data: [{ id: '111222', name: 'Vayora', access_token: 'EAApagetoken1234567890', tasks: ['CREATE_CONTENT'] }] });
+      if (p === '111222') return Response.json({ id: '111222', name: 'Vayora' });
+      if (p === 'debug_token') return Response.json({ data: { expires_at: 0 } });
+      throw new Error('Unexpected Meta request ' + u.href);
+    };
+    const fb = createFacebook(w.store, getConfig, { fetch });
+    assert.throws(() => fb.start('u', 's'), /App ID and App Secret/);
+    assert.throws(() => fb.saveConfig({ appId: 'abc', appSecret: 'x' }), /App ID is a number/);
+    const saved = fb.saveConfig({ appId: '1234567890', appSecret: 'abcdef0123456789abcdef' });
+    assert.deepEqual([saved.configured, saved.appId, saved.callbackUrl], [true, '1234567890', BASE + '/auth/facebook/callback']);
+    const url = new URL(fb.start('u', 's'));
+    assert.equal(url.origin + url.pathname, 'https://www.facebook.com/v27.0/dialog/oauth');
+    assert.equal(url.searchParams.get('scope'), 'pages_show_list,pages_manage_posts,pages_read_engagement');
+    const state = url.searchParams.get('state');
+    await assert.rejects(fb.callback({ state, code: 'c' }, 'u', 'other'), /different session/);
+    const s = await fb.callback({ state, code: 'c' }, 'u', 's');
+    assert.deepEqual([s.connected, s.pageName, s.expiresAt], [true, 'Vayora', 0], 'the Page token does not expire');
+    assert.ok(seen.filter(x => x === 'oauth/access_token').length >= 2, 'the code is swapped, then the user token is made long-lived');
+    await assert.rejects(fb.callback({ state, code: 'c' }, 'u', 's'), /expired or came from/, 'a state works once');
+    const denied = new URL(fb.start('u', 's')).searchParams.get('state');
+    await assert.rejects(fb.callback({ state: denied, error: 'access_denied' }, 'u', 's'), /cancelled/);
+  } finally { await w.cleanup(); }
+});
+
+test('Facebook: the token describes itself without the Meta app, and a token past its expiry stops counting as connected', async () => {
+  const w = await workspace();
+  try {
+    const soon = Math.floor(Date.now() / 1000) + 3600;
+    const fetch = async url => {
+      const u = new URL(url), p = u.pathname.replace(/^\/v27\.0\//, '');
+      if (p === 'me/accounts') return Response.json({ data: [{ id: '111222', name: 'Vayora', access_token: 'EAApagetoken1234567890', tasks: ['CREATE_CONTENT'] }] });
+      if (p === '111222') return Response.json({ id: '111222', name: 'Vayora' });
+      if (p === 'debug_token') { assert.equal(u.searchParams.get('access_token'), 'EAApagetoken1234567890', 'the token inspects itself'); return Response.json({ data: { expires_at: soon } }); }
+      throw new Error('Unexpected Meta request ' + u.href);
+    };
+    const fb = createFacebook(w.store, getConfig, { fetch });
+    const s = await fb.connectToken('EAAusertoken1234567890', 'u');
+    assert.ok(Math.abs(s.expiresAt - soon * 1000) < 1000, 'the expiry is known even without the app credentials');
+    w.store.setSecret('facebook.connection', { ...w.store.secret('facebook.connection'), expiresAt: Date.now() - 1000 });
+    const lapsed = fb.status();
+    assert.equal(lapsed.connected, false);
+    assert.match(lapsed.error, /token has expired/);
   } finally { await w.cleanup(); }
 });
