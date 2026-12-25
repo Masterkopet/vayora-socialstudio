@@ -19,7 +19,8 @@ const server = await nextTestServer(runtime, 3220);
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(), errors = [];
 page.on('pageerror', error => errors.push(error.message));
-const dots = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.vs-nav [data-action^="nav:"] .vs-health-dot')].map(d => [d.closest('button').dataset.action.slice(4), d.classList.contains('bad') ? 'bad' : 'idle'])));
+// The status dots now sit on the platform tabs at the top of the library; the single Content entry only shows one when something is wrong.
+const dots = async () => { await page.goto('http://localhost:3220/library'); await page.locator('.vs-channel-tabs').waitFor(); return page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.vs-channel-tabs [data-action^="nav:"] .vs-health-dot')].map(d => [d.closest('button').dataset.action.slice(4), d.classList.contains('bad') ? 'bad' : 'idle']))); };
 try {
   await page.goto('http://localhost:3220/#calendar');
   const password = 'Dots-' + randomBytes(16).toString('hex');
@@ -30,17 +31,19 @@ try {
   // Nothing connected and no content yet: grey "not set up" dots on all four libraries.
   await page.goto('http://localhost:3220/home'); await page.locator('.vs-nav').waitFor();
   assert.deepEqual(await dots(), { library: 'idle', 'youtube-library': 'idle', 'facebook-library': 'idle', 'tiktok-library': 'idle' });
-  assert.equal(await page.locator('.vs-nav [data-action="nav:facebook-library"]').getAttribute('title'), 'Facebook library, not set up');
+  assert.equal(await page.locator('.vs-nav .vs-health-dot').count(), 0, 'nothing is waiting yet, so Content has no dot');
+  assert.equal(await page.locator('.vs-nav [data-action="nav:youtube-library"]').count(), 0, 'the platform libraries share one Content entry');
+  assert.equal(await page.locator('.vs-channel-tabs [data-action="nav:facebook-library"] .vs-health-dot').getAttribute('aria-label'), 'Not set up');
 
   // A TikTok post is waiting while TikTok is not connected: that one turns red. Connected Instagram loses its dot.
   runtime.store.insertPost({ id: 'T01', platform: 'tiktok', format: 'Gambar', title: 'x', caption: 'y', mediaIds: [], status: 'draft', approved: false });
   runtime.store.setSecret('instagram.connection', { token: 'EAAfixture1234567890', accountId: '1784', username: 'vayora.test', method: 'token', api: 'facebook', noExpiry: true, expiresKnown: false, expiresAt: null, refreshedAt: Date.now(), invalid: false });
-  await page.goto('http://localhost:3220/home'); await page.locator('.vs-nav').waitFor();
   assert.deepEqual(await dots(), { 'youtube-library': 'idle', 'facebook-library': 'idle', 'tiktok-library': 'bad' });
+  assert.equal(await page.locator('.vs-nav [data-action="nav:library"] .vs-health-dot.bad').count(), 1, 'Content shows a dot while a platform with waiting content is not connected');
   await page.screenshot({ path: path.join(results, 'channel-status-desktop.png') });
 
   // The library explains it and Connect opens the right Settings section.
-  await page.locator('.vs-nav [data-action="nav:tiktok-library"]').click();
+  await page.locator('.vs-channel-tabs [data-action="nav:tiktok-library"]').click();
   const banner = page.locator('.vs-alert.danger'); await banner.waitFor();
   assert.match(await banner.innerText(), /TikTok is not connected\. Posts here cannot be published until it is\./);
   await banner.locator('[data-action="open-section:tiktok"]').click();
@@ -54,19 +57,19 @@ try {
   // Phone: the same dots in the Menu grid, and Connect opens the section full screen.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('http://localhost:3220/home'); await page.locator('[data-action="more-menu"]:visible').click();
-  const tile = page.locator('.vs-menu-grid [data-action="nav:tiktok-library"]');
-  assert.equal(await tile.getAttribute('aria-label'), 'TikTok library, not connected');
+  const tile = page.locator('.vs-menu-grid [data-action="nav:library"]');
+  assert.equal(await tile.getAttribute('aria-label'), 'Content, a platform is not connected');
   assert.equal(await tile.locator('.vs-health-dot.bad').count(), 1);
-  assert.equal(await page.locator('.vs-menu-grid [data-action="nav:library"] .vs-health-dot').count(), 0);
+  assert.equal(await page.locator('.vs-menu-grid [data-action="nav:tiktok-library"]').count(), 0);
   await page.screenshot({ path: path.join(results, 'channel-status-phone.png') });
-  await tile.click(); await page.locator('[data-action="open-section:tiktok"]').click();
+  await tile.click(); await page.locator('.vs-channel-tabs [data-action="nav:tiktok-library"]').click(); await page.locator('[data-action="open-section:tiktok"]').click();
   await page.locator('.vs-sidetabs[data-view="detail"]').waitFor();
   assert.equal(await page.locator('#tt-config-form').isVisible(), true);
 
   // Connected: the dot is gone.
   runtime.store.setSecret('tiktok.config', { clientKey: 'awclientkey123', clientSecret: 's', privacy: 'SELF_ONLY', brandOrganic: true });
   runtime.store.setSecret('tiktok.connection', { accessToken: 'a', expiresAt: Date.now() + 3600000, refreshToken: 'r', refreshExpiresAt: Date.now() + 86400000 * 300, username: 'vayora', privacyOptions: ['SELF_ONLY'], invalid: false });
-  await page.setViewportSize({ width: 1280, height: 900 }); await page.goto('http://localhost:3220/home'); await page.locator('.vs-nav').waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
   assert.deepEqual(await dots(), { 'youtube-library': 'idle', 'facebook-library': 'idle' });
   if (errors.length) throw Error(errors.join('\n'));
   console.log('PASS channel status: grey/red dots in the sidebar and phone menu, banner with Connect that opens the section, gone once connected');

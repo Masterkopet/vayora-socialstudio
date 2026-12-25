@@ -300,6 +300,8 @@ export const simpleStrings={
 "Something needs your attention.":"Ada yang perlu kamu perhatikan.",
 "Everything is running fine. Nothing needs handling.":"Semua berjalan baik. Tidak ada yang perlu ditangani.",
 "going live today":"terbit hari ini",
+"Content, a platform is not connected":"Konten, ada platform yang belum terhubung",
+"Platform":"Platform",
 "Schedule all of them at once with Schedule drafts in a content library.":"Jadwalkan semuanya sekaligus lewat Jadwalkan draft di pustaka konten.",
 "scheduled in 7 days":"terjadwal 7 hari",
 "need review":"perlu ditinjau",

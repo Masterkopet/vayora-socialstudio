@@ -13,20 +13,21 @@ const icon = name => `<i data-icon="${name}"></i>`;
 
 test('menu is short for editors, keeps owner settings for the owner, and hidden pages keep their URLs', () => {
   const owner = navigationHTML({ view: 'home', icon, role: 'owner' }), editor = navigationHTML({ view: 'home', icon, role: 'editor' });
-  for (const id of ['home', 'create', 'library', 'youtube-library', 'facebook-library', 'tiktok-library', 'blog', 'calendar', 'queue', 'assistant', 'profile', 'history']) {
+  for (const id of ['home', 'create', 'library', 'blog', 'calendar', 'queue', 'assistant', 'profile', 'history']) {
     assert.ok(editor.includes(`nav:${id}"`), `editor sees ${id}`);
   }
   for (const id of ['settings', 'import']) {
     assert.ok(owner.includes(`nav:${id}"`), `owner sees ${id}`);
     assert.ok(!editor.includes(`nav:${id}"`), `editor does not see ${id}`);
   }
+  for (const id of ['youtube-library', 'facebook-library', 'tiktok-library']) { assert.ok(!owner.includes(`nav:${id}"`), `${id} is a tab inside Content, not a menu entry`); assert.ok(pageIds.includes(id), `${id} keeps its URL`); }
   for (const id of hiddenPageIds) {
     assert.ok(!owner.includes(`nav:${id}"`), `${id} is not in the menu`);
     assert.ok(pageIds.includes(id), `${id} keeps its URL`);
   }
   assert.match(navigationHTML({ view: 'home', icon, alertCount: 2 }), /nav:home"[^>]*>.*vs-nav-count[^>]*>2</);
   const tiles = role => (menuGridHTML({ view: 'home', icon, role }).match(/vs-menu-tile/g) || []).length;
-  assert.equal(tiles('owner'), 16); assert.equal(tiles('editor'), 14);
+  assert.equal(tiles('owner'), 13); assert.equal(tiles('editor'), 11);
 });
 
 function views({ posts = [], instagram = {}, youtube = {}, facebook = {}, settings = {}, role = 'owner', health } = {}) {
@@ -117,13 +118,15 @@ test('breadcrumb trails: Home › group › page, details hang under their page,
 test('status dots: only the libraries named in `health` get one, with text for screen readers, in both menus', async () => {
   const health = { 'facebook-library': 'bad', 'tiktok-library': 'idle' };
   const side = navigationHTML({ view: 'home', icon, role: 'owner', health });
-  assert.match(side, /data-action="nav:facebook-library"[^>]*title="Facebook library, not connected"[\s\S]*?vs-health-dot bad" role="img" aria-label="Not connected"/);
-  assert.match(side, /data-action="nav:tiktok-library"[^>]*title="TikTok library, not set up"[\s\S]*?vs-health-dot idle" role="img" aria-label="Not set up"/);
-  assert.equal((side.match(/vs-health-dot/g) || []).length, 2, 'no dot on the libraries that are connected');
+  assert.ok(!/nav:(youtube|facebook|tiktok)-library/.test(side), 'the platform libraries share one Content entry');
+  assert.match(side, /data-action="nav:library"[^>]*title="Content, a platform is not connected"[\s\S]*?vs-health-dot bad" role="img" aria-label="Not connected"/);
+  assert.equal((side.match(/vs-health-dot/g) || []).length, 1, 'one dot on Content, none for a platform that is only not set up');
+  assert.ok(!/vs-health-dot/.test(navigationHTML({ view: 'home', icon, role: 'owner', health: { 'tiktok-library': 'idle' } })), 'not set up alone does not flag Content');
+  assert.match(navigationHTML({ view: 'youtube-library', icon, role: 'owner' }), /data-action="nav:library" aria-current="page"/, 'Content stays highlighted inside any platform library');
   assert.ok(!/vs-health-dot/.test(navigationHTML({ view: 'home', icon, role: 'owner' })), 'no dots without health');
   const tiles = menuGridHTML({ view: 'home', icon, role: 'owner', health });
-  assert.match(tiles, /aria-label="Facebook library, not connected"[\s\S]*?vs-health-dot bad/);
-  assert.equal((tiles.match(/vs-health-dot/g) || []).length, 2);
+  assert.match(tiles, /aria-label="Content, a platform is not connected"[\s\S]*?vs-health-dot bad/);
+  assert.equal((tiles.match(/vs-health-dot/g) || []).length, 1);
 });
 
 test('legal pages: privacy and terms have the same sections in Indonesian and English', async () => {
