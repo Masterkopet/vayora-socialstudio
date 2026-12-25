@@ -107,6 +107,13 @@ try {
   runtime.store.set('insights', { T90: { likes: 12, comments: 3, views: 1500 } });
   await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').nth(1).waitFor();
   assert.match(await page.locator('[data-post-id="T90"] .vs-metrics').innerText(), /12[\s\S]*3[\s\S]*1[.,]5/i, 'likes, comments and views show on the card');
+  // Home: stat cards, a call to schedule the waiting drafts, and the connections beside the next posts.
+  await page.goto('http://localhost:3216/'); await page.locator('.vs-home-stats').waitFor();
+  assert.equal(await page.locator('.vs-home-stats button').count(), 4, 'four clickable stat cards');
+  assert.match(await page.locator('.vs-home-cta').innerText(), /2 draft/i, 'the drafts waiting are called out');
+  assert.ok(await page.locator('.vs-home-side').isVisible(), 'connections sit in the side column');
+  await page.screenshot({ path: path.join(results, 'home-redesign.png'), fullPage: true });
+  await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').nth(1).waitFor();
   assert.equal(await page.locator('[data-post-id="T91"] .vs-metrics').count(), 0, 'no numbers, no line');
   assert.equal(await page.locator('.vs-bulk').count(), 0, 'no bulk bar until something is ticked');
   await page.locator('[data-pick="T90"]').check();

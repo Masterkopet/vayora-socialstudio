@@ -300,6 +300,7 @@ export const simpleStrings={
 "Something needs your attention.":"Ada yang perlu kamu perhatikan.",
 "Everything is running fine. Nothing needs handling.":"Semua berjalan baik. Tidak ada yang perlu ditangani.",
 "going live today":"terbit hari ini",
+"Schedule all of them at once with Schedule drafts in a content library.":"Jadwalkan semuanya sekaligus lewat Jadwalkan draft di pustaka konten.",
 "scheduled in 7 days":"terjadwal 7 hari",
 "need review":"perlu ditinjau",
 "drafts":"draft",
@@ -622,6 +623,7 @@ export const simpleStrings={
 export const simplePatterns=[
 [/^(.+) · Checked (.+)$/s,(_,d,t)=>`${d} · Dicek ${t}`],
 [/^Daily automatic copy · Last: (.+)$/s,(_,t)=>`Salinan otomatis harian · Terakhir: ${t}`],
+[/^(\d+) drafts? waiting$/,(_,n)=>`${n} draft menunggu`],
 [/^Schedule (\d+) drafts?$/,(_,n)=>`Jadwalkan ${n} draft`],
 [/^Schedule (\d+) articles?$/,(_,n)=>`Jadwalkan ${n} artikel`],
 [/^Schedule (\d+)$/,(_,n)=>`Jadwalkan ${n}`],

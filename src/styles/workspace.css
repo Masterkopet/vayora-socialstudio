@@ -66,6 +66,26 @@
 #vayora-studio-complete .vs-pad{padding:18px}
 #vayora-studio-complete .vs-stack{display:grid;gap:16px;min-width:0}
 #vayora-studio-complete .vs-columns{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:17px;align-items:start}
+#vayora-studio-complete .vs-home{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start;grid-template-rows:auto auto auto 1fr auto}
+#vayora-studio-complete .vs-home>*{margin:0}
+#vayora-studio-complete .vs-home-wide{grid-column:1/-1}
+#vayora-studio-complete .vs-home-next{grid-column:1;grid-row:3}
+#vayora-studio-complete .vs-home-review{grid-column:1;grid-row:4}
+#vayora-studio-complete .vs-home-aside{grid-column:2;grid-row:3/span 2;display:flex;flex-direction:column;gap:20px;min-width:0}
+#vayora-studio-complete .vs-home-aside>*{margin:0}
+#vayora-studio-complete .vs-home-cta .vs-button{margin-top:12px}
+#vayora-studio-complete .vs-home-top{grid-row:5}
+#vayora-studio-complete .vs-home-top:empty{display:none}
+#vayora-studio-complete .vs-home-cta{background:var(--vs-navy);color:#fff}
+#vayora-studio-complete .vs-home-cta h2,#vayora-studio-complete .vs-home-cta .vs-sub{color:#fff}
+#vayora-studio-complete .vs-home-cta .vs-sub{opacity:.85}
+#vayora-studio-complete .vs-home-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+#vayora-studio-complete .vs-home-stats>*{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;background:#fff;border:1px solid var(--vs-line);border-radius:14px;padding:14px 16px;font:inherit;color:var(--vs-navy)}
+#vayora-studio-complete .vs-home-stats button{cursor:pointer}
+#vayora-studio-complete .vs-home-stats button:hover{border-color:var(--vs-navy)}
+#vayora-studio-complete .vs-home-stats strong{font-size:28px;line-height:1.1;font-weight:800}
+#vayora-studio-complete .vs-home-stats span{font-size:12px;color:var(--vs-muted)}
+@media (max-width:980px){#vayora-studio-complete .vs-home{grid-template-columns:minmax(0,1fr);grid-template-rows:none}#vayora-studio-complete .vs-home>*{grid-column:1;grid-row:auto}#vayora-studio-complete .vs-home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #vayora-studio-complete .vs-stats{display:flex;flex-wrap:wrap;gap:8px 17px;color:var(--vs-muted);font-size:12px}
 #vayora-studio-complete .vs-stats strong{font-size:14px;color:var(--vs-navy);font-weight:650}
 #vayora-studio-complete .vs-stats span:first-child{padding-right:17px;border-right:1px solid var(--vs-line)}
