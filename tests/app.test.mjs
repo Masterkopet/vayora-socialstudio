@@ -150,6 +150,16 @@ test('token endpoint is owner-only, needs no Meta app config, and switching acco
     assert.equal((await f.request('/api/instagram/token','POST',{token:'IGAAfirstaccount0000000000'},editor)).response.status,403);
   }finally{await f.cleanup();}
 });
+test('scheduler also renews the Instagram token while publishing is live',async()=>{
+  const calls=[];const f=await fixture({instagram:{fetch:tokenTransport({},calls)}});
+  try{
+    f.store.set('paused',false);f.store.set('publishingEnabled',true);
+    f.store.setSecret('instagram.connection',{token:'IGAAlivetoken00000000000000',accountId:'333',username:'live',method:'token',expiresKnown:false,expiresAt:Date.now()+30*86400000,refreshedAt:Date.now()-25*3600000,invalid:false});
+    await f.tick();
+    assert.ok(calls.some(u=>u.pathname==='/refresh_access_token'),'refresh runs while publishing is live');
+    assert.equal(f.store.secret('instagram.connection').token,'IGAArefreshedtoken0000000000');
+  }finally{await f.cleanup();}
+});
 test('scheduler keeps a pasted token alive while the queue is paused',async()=>{
   const calls=[];const f=await fixture({instagram:{fetch:tokenTransport({},calls)}});
   try{

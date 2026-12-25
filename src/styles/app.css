@@ -379,6 +379,9 @@ body:has(#vayora-studio-complete dialog[open]){overflow:hidden}
 #vayora-studio-complete .vs-create-step.done .vs-step-number{background:#1f9d63;color:#fff}
 #vayora-studio-complete .vs-create-step.current .vs-step-number{background:#00285c;color:#fff}
 #vayora-studio-complete .vs-create-step .vs-step-number svg{width:14px;height:14px}
+#vayora-studio-complete .vs-diagnosis{list-style:none;margin:0;padding:12px 14px;border:1px solid #dce5ee;border-radius:12px;background:#fff;display:grid;gap:8px}
+#vayora-studio-complete .vs-diagnosis li.ok b{color:#1f7a4d}
+#vayora-studio-complete .vs-diagnosis li.bad b{color:#b42318}
 #vayora-studio-complete .vs-create-group{scroll-margin-top:16px;border:0;margin:0;padding:0 0 16px;border-bottom:1px solid #e3e9f1;display:grid;gap:10px;min-width:0}
 #vayora-studio-complete .vs-create-group:disabled{opacity:.55}
 #vayora-studio-complete .vs-create-group legend{display:flex;align-items:center;gap:10px;font-weight:700;color:#00285C;padding:0;margin-bottom:10px;font-size:15px}

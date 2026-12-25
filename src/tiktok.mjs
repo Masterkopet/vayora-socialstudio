@@ -30,6 +30,9 @@ const MESSAGES = {
   spam_risk_user_banned_from_posting: 'TikTok does not allow this account to post right now.',
   unaudited_client_can_only_post_to_private_accounts: 'TikTok has not audited this app yet, so it can only post privately. Set TikTok visibility to "Only me" in Settings (and keep the account private) until the audit is approved.',
   privacy_level_option_mismatch: 'The chosen TikTok visibility is not available for this account. Choose another one in Settings → TikTok.',
+  invalid_scope: 'TikTok does not allow the permissions Studio asked for. Use the inbox posting mode, or wait until TikTok approves Direct Post for this app.',
+  invalid_client: 'TikTok does not recognise the Client Key or Secret. Copy them again from the TikTok developer portal (App details).',
+  unauthorized_client: 'This TikTok app is not allowed to log this account in. While the app is in sandbox, add the account as a Target User in the TikTok developer portal, or submit the app for review.',
   url_ownership_unverified: 'TikTok photo posts need the Studio domain verified in the TikTok developer portal (URL properties).',
 };
 
@@ -117,12 +120,12 @@ export function createTikTok(store, getPublicBase, options = {}) {
     return { username: info.creator_username || null, displayName: info.creator_nickname || null, privacyOptions: (info.privacy_level_options || []).filter(x => TIKTOK_PRIVACY.includes(x)), maxDuration: Number(info.max_video_post_duration_sec) || null, commentDisabled: !!info.comment_disabled, duetDisabled: !!info.duet_disabled, stitchDisabled: !!info.stitch_disabled };
   }
 
-  async function callback({ state, code, error }, userId, sessionHash) {
+  async function callback({ state, code, error, error_description: description }, userId, sessionHash) {
     if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)) throw fail('Invalid connection request. Start again from Settings.', 'INVALID_STATE');
     const row = store.get('SELECT * FROM oauth_states WHERE hash=?', hash('tt:' + state));
     if (!row || row.user_id !== userId || row.session_hash !== sessionHash || row.expires < Date.now()) throw fail('The connection request expired or came from a different session.', 'INVALID_STATE');
     store.run('DELETE FROM oauth_states WHERE hash=?', hash('tt:' + state));
-    if (error) throw fail(error === 'access_denied' ? 'TikTok connection cancelled.' : 'TikTok refused the connection.', 'OAUTH_CANCELLED');
+    if (error) throw fail(error === 'access_denied' ? 'TikTok connection cancelled.' : MESSAGES[error] || `TikTok refused the connection [${reasonText(String(error))}]${reasonText(String(description || '')) ? ': ' + reasonText(String(description)) : ''}. If the app is in sandbox, add this account as a Target User in the TikTok developer portal.`, 'OAUTH_CANCELLED');
     if (!code || String(code).length > 2048) throw fail('Invalid TikTok connection code.', 'INVALID_CODE');
     const c = config();
     const grant = await request(API + '/v2/oauth/token/', form({ client_key: c.clientKey, client_secret: c.clientSecret, code: String(code), grant_type: 'authorization_code', redirect_uri: redirectUri() }));
@@ -161,6 +164,24 @@ export function createTikTok(store, getPublicBase, options = {}) {
     return status();
   }
   function disconnect() { store.run("DELETE FROM settings WHERE key='tiktok.connection'"); }
+
+  // A checklist of what is in place and what is missing; TikTok's own message is shown when the token no longer works.
+  async function diagnose() {
+    const s = status(), c = config(), link = connection(), checks = [];
+    const add = (label, ok, hint = '') => checks.push({ label, ok, hint });
+    add('Public HTTPS address', s.publicUrlReady, 'Set the public address of Studio (https) in the Instagram settings.');
+    add('Client Key and Secret saved', s.configured, 'Copy them from the TikTok developer portal (App details) and save.');
+    add('Redirect URI to register in Login Kit', null, s.callbackUrl ? `Register ${s.callbackUrl} under Login Kit in the TikTok developer portal.` : 'Set the public address first.');
+    add('Account connected', s.connected, s.error || 'Press Connect TikTok. While the app is in sandbox the account must be a Target User.');
+    if (link?.refreshToken) {
+      const need = c.mode === 'direct' ? 'video.publish' : 'video.upload';
+      if (Array.isArray(link.scope)) add(`Permission ${need}`, link.scope.includes(need), 'Press Reconnect TikTok and allow it.');
+      add('Connection renewed in time', (link.refreshExpiresAt || Infinity) > Date.now() + 7 * 86400000, 'The TikTok login runs out soon. Press Reconnect TikTok.');
+      try { await api('/v2/user/info/?fields=open_id', undefined, await accessToken()); add('TikTok accepts the token', true); } catch (e) { add('TikTok accepts the token', false, e.message); }
+    }
+    add('Direct Post approved', c.mode !== 'direct' || (Array.isArray(link?.scope) ? link.scope.includes('video.publish') : s.connected), 'Direct Post needs the TikTok app review. Until then use the inbox mode.');
+    return { checks, ok: checks.every(x => x.ok !== false) };
+  }
 
   function ensureLive(manual) {
     if ((!manual && store.setting('paused', true)) || !store.setting('publishingEnabled', false)) throw fail('Publishing is paused or not enabled.', 'PAUSED');
@@ -277,5 +298,5 @@ export function createTikTok(store, getPublicBase, options = {}) {
     }
   }
 
-  return { status, saveConfig, start, callback, check, disconnect, run, reconcile, followUp, ownsState: state => typeof state === 'string' && /^[a-f0-9]{64}$/.test(state) && !!store.get('SELECT hash FROM oauth_states WHERE hash=?', hash('tt:' + state)) };
+  return { diagnose, status, saveConfig, start, callback, check, disconnect, run, reconcile, followUp, ownsState: state => typeof state === 'string' && /^[a-f0-9]{64}$/.test(state) && !!store.get('SELECT hash FROM oauth_states WHERE hash=?', hash('tt:' + state)) };
 }

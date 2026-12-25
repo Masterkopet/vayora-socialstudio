@@ -46,6 +46,10 @@ try {
   assert.match(await panelText(), /Token expires on/);
   runtime.store.run("DELETE FROM settings WHERE key='facebook.connection'");
   await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').click();
+  // Test connection: a checklist that says what is missing, with the reason next to each item.
+  await page.locator('[data-action="fb-diagnose"]').click(); await page.locator('.vs-diagnosis').waitFor();
+  assert.match(await page.locator('.vs-diagnosis').innerText(), /Meta App ID and Secret saved[\s\S]*Save them under Meta app for Facebook/, 'the checklist names the missing Meta app');
+  await page.screenshot({ path: path.join(results, 'fb-diagnose.png'), fullPage: true });
   await page.locator('#tab-settings-tiktok').click();
   assert.ok(await page.locator('#tt-config-form').isVisible(), 'TikTok app form');
   assert.equal(await page.locator('#tt-mode').inputValue(), 'inbox', 'the inbox is the default posting mode');

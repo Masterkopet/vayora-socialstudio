@@ -371,6 +371,50 @@ test('Facebook: Connect with Facebook swaps the code for a long-lived Page token
   } finally { await w.cleanup(); }
 });
 
+test('Facebook: a login that lists several Pages offers a choice instead of an error; the checklist names what is missing', async () => {
+  const w = await workspace();
+  try {
+    const pages = [{ id: '111222', name: 'Vayora', access_token: 'EAApagetoken1234567890', tasks: ['CREATE_CONTENT'] }, { id: '333444', name: 'Vayora Villas', access_token: 'EAAsecondpage12345678', tasks: ['MANAGE'] }];
+    const fetch = async (url, init = {}) => {
+      const u = new URL(url), p = u.pathname.replace(/^\/v27\.0\//, '');
+      if (p === 'oauth/access_token' && u.searchParams.get('code')) return Response.json({ access_token: 'EAAshorttoken1234567890' });
+      if (p === 'oauth/access_token') return Response.json({ access_token: 'EAAlongtoken12345678901' });
+      if (p === 'me/accounts') return Response.json({ data: pages });
+      if (p === '333444') { assert.equal(init.headers.Authorization, 'Bearer EAAsecondpage12345678'); return Response.json({ id: '333444', name: 'Vayora Villas' }); }
+      if (p === 'debug_token') return Response.json({ data: { expires_at: 0, is_valid: true, scopes: ['pages_manage_posts'] } });
+      throw new Error('Unexpected Meta request ' + u.href);
+    };
+    const fb = createFacebook(w.store, getConfig, { fetch });
+    fb.saveConfig({ appId: '1234567890', appSecret: 'abcdef0123456789abcdef' });
+    const state = new URL(fb.start('u', 's')).searchParams.get('state');
+    await fb.callback({ state, code: 'c' }, 'u', 's');
+    assert.equal(fb.status().connected, false);
+    assert.deepEqual(fb.status().choose, [{ id: '111222', name: 'Vayora' }, { id: '333444', name: 'Vayora Villas' }], 'only names are exposed');
+    await assert.rejects(fb.pickPage('999', 'u'), /Choose one of the listed Pages/);
+    const s = await fb.pickPage('333444', 'u');
+    assert.deepEqual([s.connected, s.pageName, s.choose], [true, 'Vayora Villas', null]);
+    const report = await fb.diagnose();
+    assert.equal(report.checks.find(c => c.label === 'Permission pages_read_engagement').ok, false, 'a missing permission is listed');
+    assert.equal(report.checks.find(c => c.label === 'Token does not expire').ok, true);
+    assert.equal(report.ok, false);
+  } finally { await w.cleanup(); }
+});
+
+test('TikTok: the checklist and the refusals say what to do', async () => {
+  const w = await workspace();
+  try {
+    const tt = createTikTok(w.store, () => BASE, { fetch: tiktokApi().fetch });
+    tt.saveConfig({ clientKey: 'awclientkey123', clientSecret: 'secret-fixture' });
+    const first = await tt.diagnose();
+    assert.equal(first.checks.find(c => c.label === 'Account connected').ok, false);
+    assert.match(first.checks.find(c => c.label === 'Redirect URI to register in Login Kit').hint + ' ' + BASE, /auth\/tiktok\/callback|studio\.example/);
+    const state = () => new URL(tt.start('u', 's')).searchParams.get('state');
+    await assert.rejects(tt.callback({ state: state(), error: 'invalid_scope' }, 'u', 's'), /inbox posting mode/);
+    await assert.rejects(tt.callback({ state: state(), error: 'unauthorized_client' }, 'u', 's'), /Target User/);
+    await assert.rejects(tt.callback({ state: state(), error: 'weird_error', error_description: 'Something went wrong' }, 'u', 's'), /weird_error.*Something went wrong.*Target User/);
+  } finally { await w.cleanup(); }
+});
+
 test('Facebook: the token describes itself without the Meta app, and a token past its expiry stops counting as connected', async () => {
   const w = await workspace();
   try {
