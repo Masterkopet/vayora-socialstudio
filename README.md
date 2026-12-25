@@ -119,6 +119,10 @@ Live publishing is off by default and the queue is paused. You can still use log
 
 The quickest way: open **Settings → Instagram**, then paste the access token from the **Generate token** button in the Meta dashboard (Instagram → API setup; both Unified login `EAA…` and Instagram login `IGAA…` tokens are supported). This does not require an App ID, App Secret, or redirect URI; the Studio stores the token encrypted and renews it automatically. Meta login with an App ID and App Secret is still available as an advanced option. Full steps are in the [Instagram guide](docs/INSTAGRAM.md). Never enter your Instagram password in the Social Studio form.
 
+## Setting up all connections
+
+A step-by-step guide for Instagram, Facebook, YouTube, TikTok and Google Drive, with the redirect addresses and a troubleshooting table, is in [docs/SETUP-KONEKSI.md](docs/SETUP-KONEKSI.md) (Indonesian).
+
 ## YouTube Shorts
 
 A Short is its own content format: one vertical MP4 video up to 3 minutes, with the content title as the YouTube title and the caption as the description. Choose *YouTube Short* as the video destination when importing (`S01-…` files are detected automatically), connect the channel in **Settings → YouTube** with the Client ID/Secret from Google Cloud, then schedule it like any other content. Until the Google project passes the YouTube API audit, uploaded videos stay locked as private by YouTube. Full steps and API: [YouTube guide](docs/YOUTUBE.md).
