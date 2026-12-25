@@ -50,6 +50,16 @@ try {
   for (const id of ['I01', 'I02', 'I03']) assert.equal(runtime.store.post(id).status, 'scheduled', id);
   assert.equal(runtime.store.post('I04').status, 'draft', 'a draft without media stays a draft');
   assert.match(await page.locator('#lib-plan').innerText(), /Upload the media again|media/i, 'the reason is shown next to it');
+  // Calendar: drag a scheduled post's chip onto the next day; it keeps its time.
+  const moved = runtime.store.post('I01'), target = new Date(moved.date + 'T12:00:00Z'); target.setUTCDate(target.getUTCDate() + 1);
+  const targetDate = target.toISOString().slice(0, 10);
+  await page.goto('http://localhost:3219/calendar'); await page.locator('[data-action="mode:month"]').click();
+  for (let i = 0; i < 3 && !(await page.locator('[data-drag-post="I01"]').count()); i++) await page.locator('[data-action="next-period"]').click();
+  await page.locator('[data-drag-post="I01"]').dragTo(page.locator('[data-action="day:' + targetDate + '"]'));
+  await page.locator('#vs-toast').filter({ hasText: /Schedule moved/ }).waitFor();
+  assert.equal(runtime.store.post('I01').date, targetDate, 'the post moved to the dropped day');
+  assert.equal(runtime.store.post('I01').time, moved.time, 'the time of day is kept');
+  assert.equal(runtime.store.post('I01').status, 'scheduled');
   if (errors.length) throw Error(errors.join('\n'));
   console.log('PASS Instagram library: drafts scheduled on the recommended rhythm, unready ones reported');
 } catch (error) { console.error('FAIL', error); process.exitCode = 1; } finally { await browser.close(); await server.close?.(); runtime.close?.(); process.exit(process.exitCode || 0); }

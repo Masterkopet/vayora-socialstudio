@@ -409,6 +409,27 @@ test('alert settings: owner-only, secrets never come back, and the test message 
   }finally{await f.cleanup();}
 });
 
+test('reschedule moves a scheduled post to another day, keeps its time, and refuses clashes, the past and unscheduled posts',async()=>{
+  const f=await fixture();
+  try{
+    const owner=await f.setup();
+    const base={title:'Judul',caption:'Caption Vayora',alt:'',category:'x',goal:'y',coverId:null,coverTime:null,format:'Gambar',mediaIds:[]};
+    const day=n=>new Date(Date.now()+n*86400000+7*3600000).toISOString().slice(0,10);
+    const at=d=>new Date(`${d}T19:00:00+07:00`).toISOString();
+    f.store.insertPost({...base,id:'R01',status:'scheduled',approved:true,date:day(2),time:'19:00',scheduleAt:at(day(2))});
+    f.store.insertPost({...base,id:'R02',status:'scheduled',approved:true,date:day(4),time:'19:00',scheduleAt:at(day(4))});
+    f.store.insertPost({...base,id:'R03',status:'draft'});
+    const rev=id=>f.store.post(id).revision;
+    const move=(id,date,revision=rev(id))=>f.request('/api/posts/'+id+'/reschedule','POST',{date,revision},owner);
+    const ok=await move('R01',day(3));assert.equal(ok.response.status,200);
+    const s=f.store.post('R01');assert.equal(s.date,day(3));assert.equal(s.time,'19:00');assert.equal(s.scheduleAt,at(day(3)));assert.equal(s.status,'scheduled');
+    assert.equal((await move('R01',day(4))).response.status,409,'the same time as another scheduled post is refused');
+    assert.equal((await move('R01','2020-01-01')).response.status,400,'the past is refused');
+    assert.equal((await move('R01',day(5),999)).response.status,409,'a stale revision is refused');
+    assert.equal((await move('R03',day(5))).response.status,409,'only scheduled posts can be moved');
+  }finally{await f.cleanup();}
+});
+
 test('bulk schedule: ready drafts get their slots and go to the queue, unready ones are reported and stay drafts',async()=>{
   const {mkdir,writeFile}=await import('node:fs/promises');const {mediaPath}=await import('../src/media.mjs');
   const f=await fixture();
