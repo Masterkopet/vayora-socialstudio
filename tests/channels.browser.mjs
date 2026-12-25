@@ -119,6 +119,14 @@ try {
   assert.equal(await page.locator('.vs-channel-tabs [data-action="nav:all-library"]').getAttribute('aria-pressed'), 'true');
   assert.match(await page.locator('.vs-content-card').first().innerText(), /TikTok/);
   await page.screenshot({ path: path.join(results, 'library-all.png'), fullPage: true });
+  // Phone: the new Home, the All tab and Create post stay inside the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [name, url] of [['home', '/'], ['all', '/all-library'], ['create', '/create']]) {
+    await page.goto('http://localhost:3216' + url); await page.waitForTimeout(600);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + ' does not scroll sideways on a phone');
+    await page.screenshot({ path: path.join(results, 'phone-' + name + '.png'), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').nth(1).waitFor();
   assert.equal(await page.locator('[data-post-id="T91"] .vs-metrics').count(), 0, 'no numbers, no line');
   assert.equal(await page.locator('.vs-bulk').count(), 0, 'no bulk bar until something is ticked');
