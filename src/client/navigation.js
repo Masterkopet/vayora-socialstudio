@@ -9,7 +9,7 @@ export const navigationGroups=[
 ];
 // Hidden from the menu: review (now the "Needs review" filter in the libraries), knowledge (inside Pengaturan),
 // strategy and marketing (unused), package (merged into the one Import content page). Their data stays.
-export const hiddenPageIds=['review','knowledge','strategy','marketing','package','ai-settings'];
+export const hiddenPageIds=['review','knowledge','strategy','marketing','package','ai-settings','all-library'];
 export const pageIds=[...new Set([...navigationGroups.flatMap(group=>group.items.map(([id])=>id)),...hiddenPageIds])];
 // Pages that are not in the menu hang under a menu page; their titles are for the breadcrumb.
 const PARENTS = { delivery: 'queue', knowledge: 'settings', 'ai-settings': 'settings', editor: 'library', review: 'queue' };
@@ -20,6 +20,7 @@ const menuItem = id => { for (const group of navigationGroups) { const item = gr
 // edited). Links go to pages; the group is only a label. Home itself has no trail.
 export function crumbs(view, extra = null) {
   if (view === 'home') return [];
+  if (view === 'all-library') return [{ label: 'Home', view: 'home' }, { label: 'Content' }, { label: 'All content', current: true }]; // the "All" tab of the platform libraries
   const out = [{ label: 'Home', view: 'home' }], own = menuItem(view), parent = PARENTS[view] ? menuItem(PARENTS[view]) : null;
   const place = own || parent;
   if (place && place.group !== place.title) out.push({ label: place.group }); // not twice: the Settings group holds the Settings page
@@ -36,7 +37,7 @@ export const LIBRARY_VIEWS=['library','youtube-library','facebook-library','tikt
 const COLLAPSED=LIBRARY_VIEWS.slice(1);
 const menuGroups=role=>visibleGroups(role).map(group=>({...group,items:group.items.filter(item=>!COLLAPSED.includes(item[0])).map(item=>item[0]==='library'?[item[0],item[1],'Content']:item)}));
 const stateOf=(id,health)=>id==='library'?(LIBRARY_VIEWS.some(v=>health[v]==='bad')?'bad':undefined):health[id];
-const current=(view,id)=>view===id||view==='editor'&&id==='library'||id==='library'&&COLLAPSED.includes(view);
+const current=(view,id)=>view===id||view==='editor'&&id==='library'||id==='library'&&(COLLAPSED.includes(view)||view==='all-library');
 // `health` maps a page id to 'bad' (not connected, and content is waiting there) or 'idle' (not connected yet, nothing there).
 const HEALTH_TEXT={bad:'Not connected',idle:'Not set up'};
 const healthLabel=(title,state)=>state?(title==='Content'?'Content, a platform is not connected':`${title}, ${HEALTH_TEXT[state].toLowerCase()}`):title;

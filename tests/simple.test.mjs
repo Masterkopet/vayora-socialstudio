@@ -108,6 +108,8 @@ test('breadcrumb trails: Home › group › page, details hang under their page,
   assert.deepEqual(crumbs('home'), []);
   assert.deepEqual(crumbs('library'), [{ label: 'Home', view: 'home' }, { label: 'Content' }, { label: 'Instagram library', current: true }]);
   assert.deepEqual(crumbs('profile').map(c => c.label), ['Home', 'Settings', 'Team account']);
+  assert.deepEqual(crumbs('all-library').map(c => c.label), ['Home', 'Content', 'All content']);
+  assert.ok(pageIds.includes('all-library'), 'the All tab keeps its own URL');
   assert.deepEqual(crumbs('blog', 'Edit article'), [{ label: 'Home', view: 'home' }, { label: 'Content' }, { label: 'Blog', view: 'blog' }, { label: 'Edit article', current: true }], 'something open inside a page makes the page a link');
   assert.deepEqual(crumbs('delivery'), [{ label: 'Home', view: 'home' }, { label: 'Content' }, { label: 'Queue', view: 'queue' }, { label: 'Publishing details', current: true }]);
   assert.deepEqual(crumbs('knowledge').map(c => c.label), ['Home', 'Settings', 'Brand knowledge']);

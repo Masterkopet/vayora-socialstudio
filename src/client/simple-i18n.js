@@ -300,6 +300,8 @@ export const simpleStrings={
 "Something needs your attention.":"Ada yang perlu kamu perhatikan.",
 "Everything is running fine. Nothing needs handling.":"Semua berjalan baik. Tidak ada yang perlu ditangani.",
 "going live today":"terbit hari ini",
+"All content":"Semua konten",
+"Everything for Instagram, YouTube, Facebook and TikTok in one list.":"Semua konten Instagram, YouTube, Facebook, dan TikTok dalam satu daftar.",
 "Places":"Tujuan",
 "Words":"Tulis",
 "Progress":"Progres",

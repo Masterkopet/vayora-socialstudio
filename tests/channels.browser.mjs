@@ -113,6 +113,12 @@ try {
   assert.match(await page.locator('.vs-home-cta').innerText(), /2 draft/i, 'the drafts waiting are called out');
   assert.ok(await page.locator('.vs-home-side').isVisible(), 'connections sit in the side column');
   await page.screenshot({ path: path.join(results, 'home-redesign.png'), fullPage: true });
+  // The All tab lists every platform together and says which platform each card belongs to.
+  await page.goto('http://localhost:3216/all-library'); await page.locator('.vs-content-card').first().waitFor();
+  assert.equal(await page.locator('.vs-content-card').count(), runtime.store.posts().length, 'All shows every post');
+  assert.equal(await page.locator('.vs-channel-tabs [data-action="nav:all-library"]').getAttribute('aria-pressed'), 'true');
+  assert.match(await page.locator('.vs-content-card').first().innerText(), /TikTok/);
+  await page.screenshot({ path: path.join(results, 'library-all.png'), fullPage: true });
   await page.goto('http://localhost:3216/tiktok-library'); await page.locator('.vs-content-card').nth(1).waitFor();
   assert.equal(await page.locator('[data-post-id="T91"] .vs-metrics').count(), 0, 'no numbers, no line');
   assert.equal(await page.locator('.vs-bulk').count(), 0, 'no bulk bar until something is ticked');
