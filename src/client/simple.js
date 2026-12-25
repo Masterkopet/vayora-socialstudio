@@ -139,10 +139,19 @@ export function createSimpleViews(ctx) {
   const accountName = platform => { const w = workspace(); return platform === 'facebook' ? w.facebook?.pageName || 'Vayora' : platform === 'tiktok' ? (w.tiktok?.username ? '@' + w.tiktok.username : 'vayora.id') : w.instagram?.username || 'vayora.id'; };
   const icon = name => (ctx.icon ? ctx.icon(name) : '');
 
+  const STEP_LABELS = ['Places', 'Media', 'Words', 'Schedule'];
+  function stepStates(f) {
+    const done = [f.targets.length > 0, f.media.length > 0, f.media.length > 0 && f.targets.length > 0 && f.targets.every(p => complete(f, p)), canSubmit(f)];
+    const next = done.indexOf(false);
+    return done.map((d, i) => (d ? 'done' : i === next ? 'current' : 'todo'));
+  }
+  function stepsHTML(f) {
+    return stepStates(f).map((state, i) => `<li><button type="button" class="vs-create-step ${state}" data-action="create-goto:${i + 1}" ${state === 'current' ? 'aria-current="step"' : ''}><span class="vs-step-number" aria-hidden="true">${state === 'done' ? '✓' : i + 1}</span><span>${STEP_LABELS[i]}</span></button></li>`).join('');
+  }
   function createPage() {
     if (flow.platform === 'blog' && ctx.blogEditor) return blogCreate();
     const f = flow, format = formatFor(f.platform, f.media), yt = f.platform === 'youtube', ready = canSubmit(f), many = f.targets.length > 1, onlyYt = f.targets.length === 1 && f.targets[0] === 'youtube';
-    const group = (n, title, body, disabled = false, hint = '') => `<fieldset class="vs-create-group" ${disabled ? 'disabled' : ''}><legend><span class="vs-step-number">${n}</span>${title}</legend>${disabled && hint ? `<p class="vs-mini">${hint}</p>` : body}</fieldset>`;
+    const group = (n, title, body, disabled = false, hint = '') => `<fieldset class="vs-create-group" id="create-step-${n}" ${disabled ? 'disabled' : ''}><legend><span class="vs-step-number">${n}</span>${title}</legend>${disabled && hint ? `<p class="vs-mini">${hint}</p>` : body}</fieldset>`;
     const mediaHint = many ? 'Choose the photos or video for all selected places. A video fits everywhere; photos cannot go to YouTube.' : HINTS[f.platform] || HINTS.instagram;
     const files = f.media.length ? `<ul class="vs-create-files">${f.media.map(m => `<li>${esc(m.name)}${m.duration ? ' · ' + Math.round(m.duration) + ' sec' : ''}</li>`).join('')}</ul>` : '';
     const g1 = group(1, 'Where do you want to post?', platformChoices());
@@ -152,7 +161,7 @@ export function createSimpleViews(ctx) {
     const g4 = group(4, 'When should it go live?', `<div class="vs-stack"><label class="vs-check"><input type="radio" name="create-when" value="review" ${f.when === 'review' ? 'checked' : ''}><span><b>Submit for review</b> · the owner checks it before it is scheduled</span></label><label class="vs-check"><input type="radio" name="create-when" value="scheduled" ${f.when === 'scheduled' ? 'checked' : ''}><span><b>Schedule now</b> · goes live automatically at the chosen time</span></label><label class="vs-check"><input type="radio" name="create-when" value="draft" ${f.when === 'draft' ? 'checked' : ''}><span><b>Save as draft</b> · continue later</span></label>${f.when === 'scheduled' ? f.targets.map(p => { const sc = f.sched[p] || { date: '', time: '09:00', approved: false }; return `<div class="vs-stack">${many ? `<b>${PLATFORM[p]}</b>` : ''}<div class="vs-two"><label class="vs-label">Date<input class="vs-input" type="date" data-create-date="${p}" value="${esc(sc.date)}"></label><label class="vs-label">Time (WIB)<input class="vs-input" type="time" data-create-time="${p}" value="${esc(sc.time)}"></label></div><p class="vs-inline-error" data-sched-clash="${p}" ${schedNotes(f, p).clash ? '' : 'hidden'}>Another post is already scheduled at this time. Choose a different time.</p><p class="vs-mini" data-sched-busy="${p}" ${schedNotes(f, p).busy ? '' : 'hidden'}>This day is already busy. Consider spreading your posts over other days.</p><label class="vs-check"><input type="checkbox" data-create-approved="${p}" ${sc.approved ? 'checked' : ''}><span>I have checked the photo/video and caption${many ? ' for ' + PLATFORM[p] : ''}, and this content may go live.</span></label></div>`; }).join('') + (many ? '<p class="vs-mini">The times are spaced one hour apart so the posts do not all go out at once. Change them as you like; each place needs its own approval.</p>' : '') : ''}</div>`, !f.media.length, 'Available after a photo or video is uploaded.');
     const actions = `${f.error ? `<p class="vs-inline-error" role="alert">${esc(f.error)}</p>` : ''}<div class="vs-actions">${button((f.when === 'scheduled' ? 'Save & schedule' : f.when === 'draft' ? 'Save draft' : 'Save & submit') + (many ? ` (${f.targets.length} posts)` : ''), 'create-submit', 'vs-primary', 'send', ready ? '' : 'disabled')}${button('Start over', 'create-reset', 'vs-text-button')}</div>`;
     const spec = many ? f.targets.map(p => PLATFORM[p]).join(' + ') : format ? formatLabel(f.platform, format) : { youtube: 'YouTube Shorts · 9:16', facebook: 'Facebook Page', tiktok: 'TikTok · 9:16' }[f.platform] || 'Instagram · 4:5 to 1.91:1';
-    return `<section class="vs-panel vs-pad vs-stack" id="create-post"><div class="vs-row"><div><span class="vs-eyebrow">CREATE POST</span><h2>Upload, write, then choose when it goes live.</h2></div><span class="vs-status">${esc(spec)}</span></div><p class="vs-sub">The preview on the right updates as you type. Content is only saved when you press Save.</p><div class="smart-layout vs-create-layout"><div class="vs-stack vs-create-form">${g1}${g2}${g3}${g4}${actions}</div><div id="create-preview" class="smart-design-result vs-create-preview" aria-label="Preview">${preview(f)}</div></div></section>`;
+    return `<section class="vs-panel vs-pad vs-stack" id="create-post"><div class="vs-row"><div><span class="vs-eyebrow">CREATE POST</span><h2>Upload, write, then choose when it goes live.</h2></div><span class="vs-status">${esc(spec)}</span></div><ol class="vs-create-steps" id="create-steps" aria-label="Progress">${stepsHTML(f)}</ol><p class="vs-sub">The preview on the right updates as you type. Content is only saved when you press Save.</p><div class="smart-layout vs-create-layout"><div class="vs-stack vs-create-form">${g1}${g2}${g3}${g4}${actions}</div><div id="create-preview" class="smart-design-result vs-create-preview" aria-label="Preview">${preview(f)}</div></div></section>`;
   }
 
   // Blog: the platform choice stays on top, the article editor (with its own preview) takes over below.
@@ -319,6 +328,7 @@ export function createSimpleViews(ctx) {
   function refreshSubmit() {
     for (const p of flow.targets) { const n = schedNotes(flow, p), r = ctx.root(); const c = r.querySelector(`[data-sched-clash="${p}"]`), b = r.querySelector(`[data-sched-busy="${p}"]`); if (c) c.hidden = !n.clash; if (b) b.hidden = !n.busy; }
     const b = ctx.root().querySelector('[data-action="create-submit"]'); if (b) b.disabled = !canSubmit(flow);
+    const steps = ctx.root().querySelector('#create-steps'); if (steps) steps.innerHTML = stepsHTML(flow);
   }
   async function action(name) {
     if (name === 'create-submit') { await submit(); return true; }
@@ -327,6 +337,7 @@ export function createSimpleViews(ctx) {
     if (name === 'create-all-places') { syncActive(flow); flow.targets = ORDER.filter(p => compatible(p, flow.media)); if (!flow.targets.includes(flow.platform)) activate(flow, flow.targets[0]); if (flow.when === 'scheduled') defaultSchedule(flow); if (ai?.textConfigured && flow.media.length) void write(false); ctx.render(); return true; }
     if (name === 'create-ai-all') { await write(true); return true; }
     if (name === 'create-reset') { reset(); ctx.render(); return true; }
+    if (name.startsWith('create-goto:')) { ctx.root().querySelector('#create-step-' + name.slice(12))?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return true; }
     if (name === 'create-ai') { await (flow.written ? write(true, flow.platform) : write(false)); return true; }
     if (name === 'create-more') { flow.more = !flow.more; refreshPreviewText(); return true; }
     if (name === 'create-slide-prev' || name === 'create-slide-next') { flow.slide = Math.max(0, Math.min(flow.media.length - 1, flow.slide + (name.endsWith('next') ? 1 : -1))); ctx.render(); return true; }

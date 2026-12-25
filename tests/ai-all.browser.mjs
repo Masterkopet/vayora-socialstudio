@@ -44,8 +44,15 @@ try {
   for (const id of ['instagram', 'youtube', 'facebook', 'tiktok']) assert.equal(await choice(id).getAttribute('aria-pressed'), 'true', id + ' ticked by Select all');
   assert.equal(await page.locator('[data-action="create-all-places"]').count(), 0, 'the button goes away once every place is chosen');
 
+  // The progress strip: places are chosen, nothing uploaded yet, so Media is next; clicking a step scrolls to it.
+  assert.deepEqual(await page.locator('.vs-create-step').evaluateAll(els => els.map(e => e.className.replace('vs-create-step ', ''))), ['done', 'current', 'todo', 'todo']);
+  await page.locator('[data-action="create-goto:4"]').click();
+
   // A photo drops YouTube; one AI request then writes the three remaining places.
   await page.locator('#create-files').setInputFiles({ name: 'villa.png', mimeType: 'image/png', buffer: png });
+  await page.locator('.vs-create-step.done').nth(1).waitFor();
+  assert.ok(await page.locator('.vs-create-step.done').count() >= 2, 'places and media are marked done once files are uploaded');
+  await page.screenshot({ path: path.join(results, 'create-steps.png'), fullPage: true });
   await page.locator('#create-title').waitFor();
   await page.waitForFunction(() => (document.querySelector('#create-caption')?.value || '').includes('Caption'));
   assert.equal(calls, 1, 'one AI request for all places, not one per place');
