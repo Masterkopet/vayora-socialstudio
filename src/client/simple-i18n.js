@@ -300,6 +300,8 @@ export const simpleStrings={
 "Something needs your attention.":"Ada yang perlu kamu perhatikan.",
 "Everything is running fine. Nothing needs handling.":"Semua berjalan baik. Tidak ada yang perlu ditangani.",
 "going live today":"terbit hari ini",
+"The last Connect with Facebook attempt did not finish:":"Percobaan Hubungkan dengan Facebook terakhir belum selesai:",
+"Facebook did not list any Page for this account. Press Connect with Facebook again and, when Facebook asks which Pages to allow, tick the Vayora Page (use Edit access if the choice is hidden). If the Page belongs to a Business portfolio, also enter its Page ID under Meta app for Facebook.":"Facebook tidak menampilkan Halaman apa pun untuk akun ini. Tekan Hubungkan dengan Facebook lagi, dan saat Facebook bertanya Halaman mana yang diizinkan, centang Halaman Vayora (pakai Edit access jika pilihannya tersembunyi). Jika Halaman dimiliki Business portfolio, isi juga Page ID-nya di Aplikasi Meta untuk Facebook.",
 "Token expired on":"Token kedaluwarsa pada",
 "This is the old short-lived token. Press Connect with Facebook to replace it with one that does not expire.":"Ini token lama yang berumur pendek. Tekan Hubungkan dengan Facebook untuk menggantinya dengan token yang tidak kedaluwarsa.",
 "Test connection":"Uji koneksi",

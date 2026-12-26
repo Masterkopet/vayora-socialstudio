@@ -435,3 +435,31 @@ test('Facebook: the token describes itself without the Meta app, and a token pas
     assert.match(lapsed.error, /token has expired/);
   } finally { await w.cleanup(); }
 });
+
+test('Facebook login without a listed Page: a clear reason instead of saving the person as the Page; a Business-owned Page connects by its ID', async () => {
+  const w = await workspace();
+  try {
+    const fetch = async (url, init = {}) => {
+      const u = new URL(url), p = u.pathname.replace(/^\/v27\.0\//, '');
+      if (p === 'oauth/access_token' && u.searchParams.get('code')) return Response.json({ access_token: 'EAAshorttoken1234567890' });
+      if (p === 'oauth/access_token') return Response.json({ access_token: 'EAAlongtoken12345678901' });
+      if (p === 'me/accounts') return Response.json({ data: [] }); // a Page owned by a Business portfolio is often not listed
+      if (p === 'me') return Response.json({ id: '10001', name: 'Owner Person' });
+      if (p === '555666' && u.searchParams.get('fields') === 'id,name,access_token') { assert.equal(init.headers.Authorization, 'Bearer EAAlongtoken12345678901'); return Response.json({ id: '555666', name: 'Vayora', access_token: 'EAAbusinesspage1234567' }); }
+      if (p === '555666') { assert.equal(init.headers.Authorization, 'Bearer EAAbusinesspage1234567'); return Response.json({ id: '555666', name: 'Vayora' }); }
+      if (p === 'debug_token') return Response.json({ data: { expires_at: 0, type: 'USER' } });
+      throw new Error('Unexpected Meta request ' + u.href);
+    };
+    const fb = createFacebook(w.store, getConfig, { fetch });
+    fb.saveConfig({ appId: '1234567890', appSecret: 'abcdef0123456789abcdef' });
+    const login = () => fb.callback({ state: new URL(fb.start('u', 's')).searchParams.get('state'), code: 'c' }, 'u', 's');
+    await assert.rejects(login(), /did not list any Page.*tick the Vayora Page/s);
+    assert.equal(fb.status().connected, false, 'the person is not saved as if they were a Page');
+    await assert.rejects(fb.connectToken('EAAusertoken1234567890', 'u'), /did not list any Page/, 'a pasted user token without Pages gets the same reason');
+    fb.noteFailure('Example reason');
+    assert.equal(fb.status().lastFailure.message, 'Example reason', 'the reason stays visible in Settings');
+    fb.saveConfig({ pageId: '555666' });
+    const s = await login();
+    assert.deepEqual([s.connected, s.pageId, s.pageName, s.expiresAt, s.lastFailure], [true, '555666', 'Vayora', 0, null], 'connected by Page ID, and the old reason is cleared');
+  } finally { await w.cleanup(); }
+});

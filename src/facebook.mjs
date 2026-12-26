@@ -9,6 +9,7 @@ import { publicHTTPS, metaReason } from './instagram.mjs';
 export const FACEBOOK_REEL_MIN = 3, FACEBOOK_REEL_MAX = 90;
 const fail = (message, code = 'FACEBOOK_ERROR', status = 422) => Object.assign(new Error(message), { status, code });
 
+const NO_PAGE = "Facebook did not list any Page for this account. Press Connect with Facebook again and, when Facebook asks which Pages to allow, tick the Vayora Page (use Edit access if the choice is hidden). If the Page belongs to a Business portfolio, also enter its Page ID under Meta app for Facebook.";
 export function createFacebook(store, getConfig, options = {}) {
   const transport = options.fetch || fetch;
   const version = () => getConfig().version || 'v27.0';
@@ -26,7 +27,7 @@ export function createFacebook(store, getConfig, options = {}) {
   function status() {
     const c = connection();
     const lapsed = typeof c?.expiresAt === 'number' && c.expiresAt > 0 && c.expiresAt < Date.now(), a = appConfig();
-    return { connected: !!c?.token && !c.invalid && !lapsed, pageId: c?.pageId || null, pageName: c?.pageName || null, publicUrlReady: publicHTTPS(getConfig().publicBase), choose: choosable(), error: c?.invalid ? 'Facebook Page permission needs to be reconnected.' : lapsed ? 'The Facebook token has expired. Connect the Page again.' : null, expiresAt: c?.expiresAt ?? null, configured: !!(a.appId && a.appSecret), appId: a.own ? a.appId : '', pageSetting: a.pageId, callbackUrl: getConfig().publicBase ? redirectUri() : null };
+    return { connected: !!c?.token && !c.invalid && !lapsed, pageId: c?.pageId || null, pageName: c?.pageName || null, publicUrlReady: publicHTTPS(getConfig().publicBase), choose: choosable(), lastFailure: store.setting('facebook.lastFailure', null), error: c?.invalid ? 'Facebook Page permission needs to be reconnected.' : lapsed ? 'The Facebook token has expired. Connect the Page again.' : null, expiresAt: c?.expiresAt ?? null, configured: !!(a.appId && a.appSecret), appId: a.own ? a.appId : '', pageSetting: a.pageId, callbackUrl: getConfig().publicBase ? redirectUri() : null };
   }
 
   async function request(url, init = {}, { token } = {}) {
@@ -72,6 +73,13 @@ export function createFacebook(store, getConfig, options = {}) {
     return null;
   }
 
+  // USER or PAGE, as Meta reports it when the token inspects itself ('' when Meta does not say).
+  async function tokenType(token) {
+    try { const url = new URL(`https://graph.facebook.com/${version()}/debug_token`); url.searchParams.set('input_token', token); url.searchParams.set('access_token', token); return String(((await request(url)).data || {}).type || '').toUpperCase(); } catch { return ''; }
+  }
+  // The reason the last connection attempt failed stays on the Settings page until a connection succeeds.
+  function noteFailure(message) { store.set('facebook.lastFailure', { message: String(message || '').slice(0, 400), at: Date.now() }); }
+
   // A Page token answers `me` as the Page; a user token lists its Pages (each with its own Page token) under me/accounts.
   async function connectToken(rawToken, userId, rawPageId, options = {}) {
     const token = typeof rawToken === 'string' ? rawToken.trim() : '';
@@ -84,16 +92,21 @@ export function createFacebook(store, getConfig, options = {}) {
     try { pages = (await graph('me/accounts', { fields: 'id,name,access_token,tasks', limit: '100' }, 'GET', userToken)).data || []; }
     catch (error) { if (error.code === 'FACEBOOK_AUTH') throw fail('Meta rejected the token as invalid or expired. Generate a new token and paste it again.', 'TOKEN_REJECTED', 400); }
     let page;
-    if (pages && pages.length) {
-      const candidates = pageId ? pages.filter(p => String(p.id) === pageId) : pages;
-      if (!candidates.length) throw fail(`Page ${pageId} is not among the Pages this token can manage.`, 'PAGE_NOT_ACCESSIBLE', 400);
+    const candidates = pages && pages.length ? (pageId ? pages.filter(p => String(p.id) === pageId) : pages) : [];
+    if (!candidates.length && pageId) {
+      // Not in the list. A Page owned by a Business portfolio is often missing from me/accounts, yet answers when asked for by its ID.
+      try { const direct = await graph(pageId, { fields: 'id,name,access_token' }, 'GET', userToken); if (direct.access_token && String(direct.id) === pageId) page = { id: pageId, name: direct.name || pageId, token: direct.access_token }; } catch { /* reported below */ }
+      if (!page && pages && pages.length) throw fail(`Page ${pageId} is not among the Pages this token can manage.`, 'PAGE_NOT_ACCESSIBLE', 400);
+    }
+    if (page) { /* found by its ID */ } else if (candidates.length) {
       if (candidates.length > 1 && options.pick) { store.setSecret('facebook.pending', { pages: candidates.map(p => ({ id: String(p.id), name: p.name, token: p.access_token || token })), expires: Date.now() + 600000 }); return status(); }
       if (candidates.length > 1) throw fail(`This token can manage ${candidates.length} Pages (${candidates.map(p => p.name).join(', ')}). Enter the Page ID of the Vayora Page.`, 'PAGE_AMBIGUOUS', 400);
       const p = candidates[0];
       if (Array.isArray(p.tasks) && !p.tasks.some(t => ['CREATE_CONTENT', 'MANAGE'].includes(t))) throw fail(`The account cannot create content on ${p.name}. Ask a Page admin for content access.`, 'PAGE_NO_TASK', 400);
       page = { id: String(p.id), name: p.name, token: p.access_token || token };
     } else {
-      // No Pages listed: the token is a Page token itself.
+      // No Pages listed: either the token is a Page token itself, or it is a user token that was given no Page.
+      if (options.pick || await tokenType(token) === 'USER') throw fail(pageId ? `Facebook did not give this account access to Page ${pageId}. Check the Page ID, make sure the account is an admin of the Page, and tick the Page when Facebook asks which Pages to allow.` : NO_PAGE, 'PAGE_NOT_ACCESSIBLE', 400);
       let me; try { me = await graph('me', { fields: 'id,name' }, 'GET', token); } catch (error) { if (error.code === 'FACEBOOK_AUTH') throw fail('Meta rejected the token as invalid or expired. Generate a new token and paste it again.', 'TOKEN_REJECTED', 400); throw error; }
       if (!/^\d+$/.test(String(me.id || ''))) throw fail('No Facebook Page was found for this token.', 'PAGE_NOT_FOUND', 400);
       if (pageId && String(me.id) !== pageId) throw fail(`This token belongs to ${me.name || me.id}, not Page ${pageId}.`, 'PAGE_NOT_ACCESSIBLE', 400);
@@ -106,7 +119,7 @@ export function createFacebook(store, getConfig, options = {}) {
     const check = await graph(page.id, { fields: 'id,name' }, 'GET', page.token);
     if (String(check.id) !== page.id) throw fail('The Page could not be read with this token.', 'PAGE_NOT_ACCESSIBLE', 400);
     const expiresAt = await expiry(page.token);
-    store.run("DELETE FROM settings WHERE key='facebook.pending'");
+    store.run("DELETE FROM settings WHERE key='facebook.pending'"); store.run("DELETE FROM settings WHERE key='facebook.lastFailure'");
     store.setSecret('facebook.connection', { token: page.token, pageId: page.id, pageName: check.name || page.name, invalid: false, connectedAt: Date.now(), expiresAt });
     store.event(null, 'Facebook connected', `Page ${check.name || page.name} connected.`, 'connection', userId);
     return status();
@@ -253,5 +266,5 @@ export function createFacebook(store, getConfig, options = {}) {
     item.status = 'uncertain'; item.error = 'Facebook does not show this post yet. Check the Page before trying again.'; return store.savePost(item);
   }
 
-  return { status, saveConfig, start, callback, pickPage, diagnose, connectToken, check, disconnect, run, reconcile, graph };
+  return { status, saveConfig, start, callback, pickPage, diagnose, noteFailure, connectToken, check, disconnect, run, reconcile, graph };
 }
