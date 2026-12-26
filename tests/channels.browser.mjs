@@ -141,11 +141,27 @@ try {
   assert.equal(await page.locator('.vs-content-card').count(), runtime.store.posts().length, 'All shows every post');
   assert.equal(await page.locator('.vs-channel-tabs [data-action="nav:all-library"]').getAttribute('aria-pressed'), 'true');
   assert.match(await page.locator('.vs-content-card').first().innerText(), /TikTok/);
+  // A click on a card previews it in the side panel; the full details open from there.
+  assert.ok(await page.locator('#library-peek').isVisible(), 'the preview panel shows beside the list');
+  assert.equal(await page.locator('.vs-content-card.peeked').count(), 1, 'one card is marked as previewed');
+  const second = page.locator('.vs-content-card').nth(1), secondTitle = await second.locator('h3').innerText();
+  await second.locator('.vs-card-open').click();
+  assert.equal(await page.locator('#library-peek h2').innerText(), secondTitle, 'the panel follows the clicked card');
+  assert.equal(await second.evaluate(el => el.classList.contains('peeked')), true);
+  assert.equal(await page.locator('#vs-detail[open]').count(), 0, 'the list stays in view');
   await page.screenshot({ path: path.join(results, 'library-all.png'), fullPage: true });
+  await page.locator('#library-peek [data-action^="edit:"]').click(); await page.locator('#vs-detail[open]').waitFor();
+  assert.match(await page.locator('#vs-detail .vs-summary-copy h2').innerText(), new RegExp(secondTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  await page.locator('#vs-detail [data-action="close-detail"]').first().click();
+  // The Content entry of the menu opens the All tab.
+  await page.locator('.vs-nav [data-action="nav:home"]').click(); await page.locator('.vs-home-stats').waitFor();
+  await page.locator('.vs-nav [data-action="nav:library"]').click(); await page.waitForURL('**/all-library');
+  assert.equal(await page.locator('.vs-channel-tabs [data-action="nav:all-library"]').getAttribute('aria-pressed'), 'true');
   // Phone: the new Home, the All tab and Create post stay inside the screen.
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [name, url] of [['home', '/'], ['all', '/all-library'], ['create', '/create']]) {
     await page.goto('http://localhost:3216' + url); await page.waitForTimeout(600);
+    if (name === 'all') { await page.locator('.vs-card-open').first().click(); await page.locator('#vs-detail[open]').waitFor(); assert.equal(await page.locator('#library-peek').isVisible(), false, 'on a phone a card opens the full details'); await page.locator('#vs-detail [data-action="close-detail"]').first().click(); }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + ' does not scroll sideways on a phone');
     await page.screenshot({ path: path.join(results, 'phone-' + name + '.png'), fullPage: true });
   }
