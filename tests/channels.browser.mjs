@@ -46,6 +46,8 @@ try {
   assert.match(await panelText(), /Token expires on/);
   runtime.store.run("DELETE FROM settings WHERE key='facebook.connection'");
   await page.goto('http://localhost:3216/settings'); await page.locator('#tab-settings-facebook').click();
+  // The login callbacks answer (a redirect with the reason), never the Next.js "page could not be found".
+  for (const name of ['facebook', 'tiktok', 'instagram']) assert.equal((await page.request.get('http://localhost:3216/auth/' + name + '/callback?state=bad', { maxRedirects: 0 })).status(), 302, name + ' callback is routed');
   // Test connection: a checklist that says what is missing, with the reason next to each item.
   await page.locator('[data-action="fb-diagnose"]').click(); await page.locator('.vs-diagnosis').waitFor();
   assert.match(await page.locator('.vs-diagnosis').innerText(), /Meta App ID and Secret saved[\s\S]*Save them under Meta app for Facebook/, 'the checklist names the missing Meta app');
