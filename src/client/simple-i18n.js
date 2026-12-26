@@ -300,6 +300,8 @@ export const simpleStrings={
 "Something needs your attention.":"Ada yang perlu kamu perhatikan.",
 "Everything is running fine. Nothing needs handling.":"Semua berjalan baik. Tidak ada yang perlu ditangani.",
 "going live today":"terbit hari ini",
+"Token expired on":"Token kedaluwarsa pada",
+"This is the old short-lived token. Press Connect with Facebook to replace it with one that does not expire.":"Ini token lama yang berumur pendek. Tekan Hubungkan dengan Facebook untuk menggantinya dengan token yang tidak kedaluwarsa.",
 "Test connection":"Uji koneksi",
 "Choose the Page to post to":"Pilih Halaman untuk posting",
 "Facebook listed several Pages. Choose the Page to post to.":"Facebook menampilkan beberapa Halaman. Pilih Halaman untuk posting.",
