@@ -23,6 +23,7 @@
     "test:menu": "node tests/menu.browser.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
     "busboy": "1.6.0",
     "lucide": "^1.73.0",
     "next": "16.4.6",

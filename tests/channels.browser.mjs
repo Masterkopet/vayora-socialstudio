@@ -85,7 +85,7 @@ try {
   await page.locator('[data-action="create-submit"]').click();
   await page.waitForURL(/tiktok-library/);
   const card = page.locator('.vs-content-card').first(); await card.waitFor();
-  assert.match(await card.innerText(), /T01/); assert.match(await card.innerText(), /Photo/);
+  assert.match(await card.innerText(), /T01/); assert.match(await card.innerText(), /Photo/i);
   assert.equal(runtime.store.post('T01').platform, 'tiktok');
   await page.goto('http://localhost:3216/library'); await page.locator('#library-search').waitFor();
   assert.equal(await page.locator('.vs-content-card').count(), 0, 'the TikTok post is not in the Instagram library');
@@ -124,7 +124,15 @@ try {
   assert.match(await page.locator('[data-post-id="T90"] .vs-metrics').innerText(), /12[\s\S]*3[\s\S]*1[.,]5/i, 'likes, comments and views show on the card');
   // Home: stat cards, a call to schedule the waiting drafts, and the connections beside the next posts.
   await page.goto('http://localhost:3216/'); await page.locator('.vs-home-stats').waitFor();
-  assert.equal(await page.locator('.vs-home-stats button').count(), 4, 'four clickable stat cards');
+  assert.equal(await page.locator('.vs-home-stats > *').count(), 4, 'four stat cards');
+  assert.equal(await page.locator('.vs-home-stats button').count(), 3, 'three of them open a page');
+  // The sidebar: one Create button, five everyday pages, the rest under More, Settings at the foot.
+  assert.ok(await page.locator('.vs-nav .vs-nav-cta[data-action="nav:create"]').isVisible(), 'Create post button in the sidebar');
+  assert.deepEqual(await page.locator('.vs-nav-primary button').evaluateAll(els => els.map(e => e.dataset.action)), ['nav:home', 'nav:library', 'nav:calendar', 'nav:blog', 'nav:assistant']);
+  assert.equal(await page.locator('.vs-nav-foot [data-action="nav:settings"]').count(), 1, 'Settings sits at the foot');
+  assert.equal(await page.locator('.vs-nav-more button').count(), 5, 'the other pages stay reachable under More');
+  assert.match(await page.locator('#vs-title').innerText(), /^Good (morning|day|afternoon|evening)$/, 'Home greets instead of repeating its name');
+  assert.equal(await page.locator('#vs-trail .vs-today').count(), 1, 'with the date above it');
   assert.match(await page.locator('.vs-home-cta').innerText(), /2 draft/i, 'the drafts waiting are called out');
   assert.ok(await page.locator('.vs-home-side').isVisible(), 'connections sit in the side column');
   await page.screenshot({ path: path.join(results, 'home-redesign.png'), fullPage: true });
@@ -148,6 +156,7 @@ try {
   await page.locator('[data-pick="T90"]').check();
   assert.match(await page.locator('.vs-bulk').innerText(), /^1$/m);
   assert.ok(await page.locator('[data-action="duplicate:T90"]').count(), 'a card can be duplicated without opening the details');
+  await page.locator('.vs-library-advanced>summary').click();
   await page.selectOption('#filter-period', '7'); assert.equal(await page.locator('.vs-content-card').count(), 2, 'both were updated just now');
   await page.selectOption('#filter-period', 'All');
   await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: path.join(results, 'library-mobile-bulk.png'), fullPage: true }); await page.setViewportSize({ width: 1280, height: 1000 });

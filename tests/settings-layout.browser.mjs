@@ -53,7 +53,7 @@ try {
   await page.screenshot({ path: path.join(results, 'settings-phone-list.png') });
   await page.locator('#tab-settings-facebook').click();
   assert.equal(await page.locator('.vs-sidetabs').getAttribute('data-view'), 'detail');
-  assert.equal(await page.locator('#fb-token-form').isVisible(), true); assert.equal(await page.locator('.vs-sidenav').isVisible(), false);
+  assert.equal(await page.locator('#fb-config-form').isVisible(), true); assert.equal(await page.locator('.vs-sidenav').isVisible(), false);
   assert.deepEqual(await page.locator('.vs-crumbs li').allInnerTexts(), ['Home', 'Settings', 'Facebook'], 'the open section is the last crumb');
   assert.ok(await noSideScroll());
   await page.screenshot({ path: path.join(results, 'settings-phone-detail.png') });

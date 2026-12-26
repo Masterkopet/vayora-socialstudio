@@ -4,7 +4,7 @@
 export const navigationGroups=[
  {label:'Start',items:[['home','house','Home'],['create','circle-plus','Create post']]},
  {label:'Content',items:[['library','layout-grid','Instagram library'],['youtube-library','square-play','YouTube library'],['facebook-library','thumbs-up','Facebook library'],['tiktok-library','music-2','TikTok library'],['blog','newspaper','Blog'],['calendar','calendar-days','Calendar'],['queue','list-ordered','Queue'],['import','upload','Import content',true]]},
- {label:'AI help',items:[['assistant','sparkles','Caption assistant'],['designer','palette','Content design']]},
+ {label:'AI help',items:[['assistant','sparkles','AI assistant'],['designer','palette','Content design']]},
  {label:'Settings',items:[['settings','settings','Settings',true],['profile','user-round','Team account'],['history','history','History']]},
 ];
 // Hidden from the menu: review (now the "Needs review" filter in the libraries), knowledge (inside Pengaturan),
@@ -47,6 +47,15 @@ export function menuGridHTML({view,alertCount=0,icon,role='owner',health={}}){
  items.push({action:'logout',id:'logout',name:'log-out',title:'Sign out',label:'Sign out'});
  return`<nav class="vs-menu-grid" aria-label="Feature menu">${items.map(item=>`<button type="button" class="vs-menu-tile ${item.id==='logout'?'vs-menu-logout':''}" data-action="${item.action}" aria-label="${healthLabel(item.title,item.state)}" title="${healthLabel(item.title,item.state)}" ${current(view,item.id)?'aria-current="page"':''}><span class="vs-menu-icon">${icon(item.name)}${item.id==='home'&&alertCount?`<b class="vs-menu-count">${alertCount}</b>`:''}${item.state?`<i class="vs-health-dot ${item.state}" aria-hidden="true"></i>`:''}</span><span class="vs-menu-label">${item.label}</span></button>`).join('')}</nav>`;
 }
+// The sidebar: one button to create, five everyday pages, the rest under "More", Settings at the foot.
+const SIDEBAR={primary:['home','library','calendar','blog','assistant'],foot:['settings']};
 export function navigationHTML({view,alertCount=0,icon,mobile=false,role='owner',health={}}){
+ if(!mobile){
+  const all=menuGroups(role).flatMap(group=>group.items),by=ids=>ids.map(id=>all.find(item=>item[0]===id)).filter(Boolean);
+  const rest=all.filter(([id])=>id!=='create'&&!SIDEBAR.primary.includes(id)&&!SIDEBAR.foot.includes(id));
+  const row=([id,name,title])=>`<button type="button" data-action="nav:${id}" ${current(view,id)?'aria-current="page"':''} ${stateOf(id,health)?`title="${healthLabel(title,stateOf(id,health))}"`:''}>${icon(name)}<span>${title}</span>${id==='home'&&alertCount?`<b class="vs-nav-count" aria-label="${alertCount} need attention">${alertCount}</b>`:''}${stateOf(id,health)?`<i class="vs-health-dot ${stateOf(id,health)}" role="img" aria-label="${HEALTH_TEXT[stateOf(id,health)]}"></i>`:''}</button>`;
+  const section=(cls,items,label='')=>items.length?`<section class="vs-navigation-group ${cls}">${label?`<h2>${label}</h2>`:''}<div class="vs-navigation-items">${items.map(row).join('')}</div></section>`:'';
+  return`<button type="button" class="vs-nav-cta" data-action="nav:create" ${current(view,'create')?'aria-current="page"':''}>${icon('plus')}<span>Create post</span></button>${section('vs-nav-primary',by(SIDEBAR.primary))}${section('vs-nav-more',rest,'More')}${section('vs-nav-foot',by(SIDEBAR.foot))}`;
+ }
  return menuGroups(role).map(group=>`<section class="vs-navigation-group"><h2>${group.label}</h2><div class="${mobile?'vs-menu-items':'vs-navigation-items'}">${group.items.map(([id,name,title])=>`<button type="button" ${mobile?'class="vs-button"':''} data-action="nav:${id}" ${current(view,id)?'aria-current="page"':''} ${stateOf(id,health)?`title="${healthLabel(title,stateOf(id,health))}"`:''}>${icon(name)}<span>${title}</span>${id==='home'&&alertCount?`<b class="vs-nav-count" aria-label="${alertCount} need attention">${alertCount}</b>`:''}${stateOf(id,health)?`<i class="vs-health-dot ${stateOf(id,health)}" role="img" aria-label="${HEALTH_TEXT[stateOf(id,health)]}"></i>`:''}</button>`).join('')}</div></section>`).join('');
 }
