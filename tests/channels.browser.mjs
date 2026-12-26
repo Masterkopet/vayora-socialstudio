@@ -52,6 +52,12 @@ try {
   await page.locator('[data-action="fb-diagnose"]').click(); await page.locator('.vs-diagnosis').waitFor();
   assert.match(await page.locator('.vs-diagnosis').innerText(), /Meta App ID and Secret saved[\s\S]*Save them under Meta app for Facebook/, 'the checklist names the missing Meta app');
   await page.screenshot({ path: path.join(results, 'fb-diagnose.png'), fullPage: true });
+  // YouTube has the same checklist.
+  await page.locator('#tab-settings-youtube').click(); await page.locator('[data-action="diagnose:youtube"]').click();
+  await page.locator('.vs-diagnosis').filter({ hasText: 'Client ID and Secret saved' }).waitFor();
+  assert.match(await page.locator('.vs-diagnosis').innerText(), /Channel connected[\s\S]*Videos can be public/);
+  await page.screenshot({ path: path.join(results, 'yt-diagnose.png'), fullPage: true });
+  await page.locator('#tab-settings-facebook').click();
   await page.locator('#tab-settings-tiktok').click();
   assert.ok(await page.locator('#tt-config-form').isVisible(), 'TikTok app form');
   assert.equal(await page.locator('#tt-mode').inputValue(), 'inbox', 'the inbox is the default posting mode');

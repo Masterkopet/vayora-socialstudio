@@ -465,3 +465,16 @@ test('bulk schedule: ready drafts get their slots and go to the queue, unready o
     const past=await f.request('/api/posts/bulk-schedule','POST',{approved:true,items:[{id:'I02',date:'2020-01-01',time:'19:00'}]},owner);assert.match(past.data.skipped[0].reason,/30 seconds/);
   }finally{await f.cleanup();}
 });
+
+test('Instagram Test connection: says whether the token is valid, renews by itself and is accepted by Meta',async()=>{
+  const f=await fixture({instagram:{fetch:tokenTransport({IGAAfirstaccount0000000000:{user_id:'111',username:'first'}})}});
+  try{
+    const owner=await f.setup();
+    const none=await f.request('/api/instagram/diagnose','POST',{},owner);
+    assert.equal(none.response.status,200);assert.equal(none.data.checks.find(c=>c.label==='Account connected').ok,false);assert.equal(none.data.ok,false);
+    const linked=await f.request('/api/instagram/token','POST',{token:'IGAAfirstaccount0000000000'},owner);assert.equal(linked.response.status,200);
+    const report=(await f.request('/api/instagram/diagnose','POST',{},owner)).data,find=l=>report.checks.find(c=>c.label===l);
+    assert.equal(find('Account connected').ok,true);assert.equal(find('Token still valid').ok,true);assert.equal(find('Token renews automatically').ok,true);assert.equal(find('Meta accepts the token').ok,true);
+    assert.match(find('Token expires on').hint,/^\d{4}-\d{2}-\d{2}/);
+  }finally{await f.cleanup();}
+});

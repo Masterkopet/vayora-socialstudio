@@ -57,5 +57,5 @@ ${f.configured ? `<div>${button(f.connected ? 'Reconnect Facebook' : 'Connect wi
     if (name === 'tt-disconnect') { ask('Disconnect TikTok? Scheduled TikTok posts are not published until it is connected again.', () => mutate('/api/tiktok/disconnect', 'POST', {}, 'settings', 'TikTok disconnected.'), 'Disconnect'); return true; }
     return false;
   }
-  return { facebookPanel, tiktokPanel, defs, bind, action, toast };
+  return { facebookPanel, tiktokPanel, defs, bind, action, toast, diagnose, diagnosis };
 }

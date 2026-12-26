@@ -132,3 +132,34 @@ test('Short readiness uses YouTube rules and the scheduler routes Shorts to YouT
     assert.equal(youtubeTitle(' <b>Judul</b> '), 'bJudul/b');
   } finally { runtime.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('YouTube Test connection: a consent screen in Testing is named with the date Google ends the connection', async () => {
+  const w = await workspace();
+  try {
+    const g = google();
+    // Google adds refresh_token_expires_in when the refresh token has an end date (a consent screen in Testing: 7 days).
+    const testing = async (url, init = {}) => { const u = new URL(url); if (u.href === 'https://oauth2.googleapis.com/token' && new URLSearchParams(init.body).get('grant_type') === 'authorization_code') return Response.json({ access_token: 'ya29.first', refresh_token: '1//refresh-fixture', expires_in: 3599, refresh_token_expires_in: 604799 }); return g.fetch(url, init); };
+    const yt = createYouTube(w.store, () => 'https://studio.example.test', { fetch: testing });
+    const before = await yt.diagnose();
+    assert.equal(before.checks.find(c => c.label === 'Client ID and Secret saved').ok, false);
+    assert.equal(before.ok, false);
+    yt.saveConfig({ clientId: CLIENT_ID, clientSecret: 'client-secret-fixture', privacy: 'public' });
+    const login = async api => api.callback({ state: new URL(api.start('owner', 's')).searchParams.get('state'), code: 'c' }, 'owner', 's');
+    const s = await login(yt);
+    assert.ok(s.refreshExpiresAt > Date.now() + 6 * 86400000, 'the end date is kept');
+    const report = await yt.diagnose(), consent = report.checks.find(c => c.label === 'Consent screen is In production');
+    assert.equal(consent.ok, false);
+    assert.match(consent.hint, /still in Testing.*In production/);
+    assert.equal(report.checks.find(c => c.label === 'Google accepts the connection').ok, true);
+    assert.match(report.checks.find(c => c.label === 'Redirect URI to register in Google Cloud').hint, /studio\.example\.test\/auth\/youtube\/callback/);
+    // In production: Google reports no end date.
+    const live = createYouTube(w.store, () => 'https://studio.example.test', { fetch: g.fetch });
+    assert.equal((await login(live)).refreshExpiresAt, 0);
+    const ok = await live.diagnose();
+    assert.equal(ok.checks.find(c => c.label === 'Consent screen is In production').ok, true);
+    assert.equal(ok.ok, true);
+    // A connection made before Studio recorded this is reported as unknown, not as fine.
+    const old = w.store.secret('youtube.connection'); delete old.refreshExpiresAt; w.store.setSecret('youtube.connection', old);
+    assert.equal((await live.diagnose()).checks.find(c => c.label === 'Consent screen is In production').ok, null);
+  } finally { await w.cleanup(); }
+});

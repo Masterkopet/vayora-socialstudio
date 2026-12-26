@@ -43,7 +43,7 @@ export function createYouTube(store, getPublicBase, options = {}) {
       configured: !!(c.clientId && c.clientSecret), clientId: c.clientId, privacy: c.privacy,
       callbackUrl: getPublicBase() ? redirectUri() : null,
       connected: !!link?.refreshToken && !link.invalid, channelId: link?.channelId || null, channelTitle: link?.channelTitle || null,
-      error: link?.invalid ? 'YouTube permission needs to be reconnected.' : null,
+      error: link?.invalid ? 'YouTube permission needs to be reconnected.' : null, refreshExpiresAt: link?.refreshExpiresAt ?? null,
     };
   }
 
@@ -105,7 +105,7 @@ export function createYouTube(store, getPublicBase, options = {}) {
     const channels = await request('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', { headers: { Authorization: `Bearer ${grant.access_token}` } });
     const channel = channels.items?.[0];
     if (!channel?.id) throw fail('This Google account does not have a YouTube channel yet. Create a channel first, then reconnect.', 'NO_CHANNEL');
-    store.setSecret('youtube.connection', { refreshToken, accessToken: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in || 3600) * 1000, channelId: channel.id, channelTitle: channel.snippet?.title || channel.id, invalid: false, connectedAt: Date.now() });
+    store.setSecret('youtube.connection', { refreshToken, accessToken: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in || 3600) * 1000, channelId: channel.id, channelTitle: channel.snippet?.title || channel.id, invalid: false, connectedAt: Date.now(), refreshExpiresAt: grant.refresh_token ? (Number(grant.refresh_token_expires_in) > 0 ? Date.now() + Number(grant.refresh_token_expires_in) * 1000 : 0) : connection()?.refreshExpiresAt });
     store.event(null, 'YouTube connected', `Channel ${channel.snippet?.title || channel.id} connected.`, 'connection', userId);
     return status();
   }
@@ -119,6 +119,24 @@ export function createYouTube(store, getPublicBase, options = {}) {
     if (typeof grant.access_token !== 'string' || !grant.access_token) throw fail('Google did not renew the access permission.', 'INVALID_TOKEN');
     store.setSecret('youtube.connection', { ...connection(), accessToken: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in || 3600) * 1000 });
     return grant.access_token;
+  }
+
+  // A checklist of what is in place and what is missing; Google is asked for the channel when a connection exists.
+  async function diagnose() {
+    const s = status(), link = connection(), checks = [];
+    const add = (label, ok, hint = '') => checks.push({ label, ok, hint });
+    add('Public HTTPS address', /^https:\/\//.test(String(getPublicBase() || '')), 'Set the public address of Studio (https) in the Instagram settings.');
+    add('Client ID and Secret saved', s.configured, 'Create an OAuth client (Web application) in Google Cloud and save its Client ID and Secret under Google Cloud settings.');
+    add('Redirect URI to register in Google Cloud', null, s.callbackUrl ? `Add ${s.callbackUrl} to the Authorized redirect URIs of the OAuth client.` : 'Set the public address first.');
+    add('Channel connected', s.connected, s.error || 'Press Connect YouTube channel.');
+    if (link?.refreshToken) {
+      if (link.refreshExpiresAt > 0) add('Consent screen is In production', false, `Google ends this connection on ${new Date(link.refreshExpiresAt).toISOString().slice(0, 10)}, which happens while the consent screen is still in Testing. Publish the app to In production in Google Cloud, then press Reconnect channel.`);
+      else if (link.refreshExpiresAt === 0) add('Consent screen is In production', true);
+      else add('Consent screen is In production', null, 'Reconnect the channel once so Studio can tell. While the consent screen is in Testing, Google ends the connection every 7 days.');
+      try { await check(); add('Google accepts the connection', true); } catch (e) { add('Google accepts the connection', false, e.message); }
+    }
+    add('Videos can be public', null, 'Until the Google Cloud project passes the YouTube API audit, YouTube locks uploaded videos to private.');
+    return { checks, ok: checks.every(x => x.ok !== false) };
   }
 
   async function check() {
@@ -208,5 +226,5 @@ export function createYouTube(store, getPublicBase, options = {}) {
     const n = v => (v === undefined ? null : Number(v));
     return { views: n(s.viewCount), likes: n(s.likeCount), comments: n(s.commentCount) };
   }
-  return { status, config, saveConfig, start, callback, check, disconnect, run, reconcile, accessToken, metrics };
+  return { status, config, saveConfig, start, callback, diagnose, check, disconnect, run, reconcile, accessToken, metrics };
 }

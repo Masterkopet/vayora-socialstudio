@@ -166,5 +166,22 @@ export function createInstagram(store, getConfig, options = {}) {
     }
   }
   async function reconcile(id) {let item=store.post(id);if(!item)throw fail('Post not found.');if(item.status==='published')return item;if(!item.job?.containerId)throw fail('There is no publishing container to check yet.','NO_CONTAINER');const result=await graph(item.job.containerId,{fields:'status_code'});if(result.status_code==='PUBLISHED'){item.status='published';item.publishedAt=item.publishedAt||new Date().toISOString();item.error='';item=store.savePost(item);store.event(id,'Publication confirmed','Meta confirmed the container has been published. Retrying is blocked.','published');}else if(item.job.publishRequested){item.status='uncertain';item.error=`Meta status: ${result.status_code}. A publish request was sent before; do not retry until the result is confirmed.`;item=store.savePost(item);}else{item.status='failed';item.error='The media has not been published. Check the post and set a new schedule.';item=store.savePost(item);}return item;}
-  return {status,start,callback,connectToken,check,refresh,run,reconcile,graph};
+  // A checklist of what is in place and what is missing; Meta is asked for the profile when a token exists.
+  async function diagnose() {
+    const s = status(), c = connection(), checks = [];
+    const add = (label, ok, hint = '') => checks.push({ label, ok, hint });
+    add('Public HTTPS address', s.publicUrlReady, 'Set the public address of Studio (https) in the Instagram settings.');
+    add('Account connected', s.connected, c?.invalid ? 'Meta no longer accepts the token. Generate a new token in the Meta dashboard and paste it.' : 'Paste the access token from the Meta dashboard under Connect with token.');
+    if (c?.token) {
+      if (c.noExpiry) add('Token does not expire', true);
+      else {
+        add('Token still valid', c.expiresAt > Date.now(), 'The token has expired. Generate a new token in the Meta dashboard and paste it.');
+        add('Token renews automatically', c.api !== 'facebook' && !c.invalid, 'Studio cannot renew this token. Generate a new one before it expires.');
+        add('Token expires on', null, new Date(c.expiresAt).toISOString().slice(0, 10) + (c.expiresKnown === false ? ' (estimate until the first renewal)' : ''));
+      }
+      try { await check(); add('Meta accepts the token', true); } catch (e) { add('Meta accepts the token', false, e.message); }
+    }
+    return { checks, ok: checks.every(x => x.ok !== false) };
+  }
+  return {status,start,callback,connectToken,check,refresh,diagnose,run,reconcile,graph};
 }

@@ -10,7 +10,7 @@ Detail tambahan per platform ada di [INSTAGRAM.md](INSTAGRAM.md) dan [YOUTUBE.md
 - **Alamat publik HTTPS:** Studio harus bisa dibuka dari internet lewat `https://studio.vayora.id`. Meta dan TikTok mengambil foto lewat tautan publik itu, dan semua login (OAuth) kembali ke alamat itu. Di server (Coolify), `APP_ORIGIN` dan `PUBLIC_BASE_URL` harus berisi `https://studio.vayora.id`.
 - **Publikasi langsung tetap mati** sampai bagian 8. Selama mati, semua koneksi bisa diuji tanpa ada yang terposting.
 - **Simpan rahasia dengan aman.** Token dan secret disimpan terenkripsi di server. Jangan menempelkannya di chat atau dokumen.
-- **Alat bantu:** tiap tab Facebook dan TikTok punya tombol **Uji koneksi**. Tombol itu menampilkan daftar centang berisi apa yang sudah siap dan apa yang kurang. Jalankan setiap selesai satu platform.
+- **Alat bantu:** tab Instagram, YouTube, Facebook, dan TikTok punya tombol **Uji koneksi** (Instagram menampilkannya setelah akun tersambung). Tombol itu menampilkan daftar centang berisi apa yang sudah siap dan apa yang kurang. Jalankan setiap selesai satu platform.
 
 ### Alamat pengalihan (redirect URI) yang harus didaftarkan
 
@@ -143,7 +143,7 @@ Agar Anda tahu langsung saat posting gagal, koneksi putus, atau token hampir hab
 
 - [ ] Instagram: username tampil di Settings.
 - [ ] Facebook: **Test connection** semua ✓ dan "Token does not expire" ✓.
-- [ ] YouTube: nama channel tampil, dan consent screen berstatus **In production**.
+- [ ] YouTube: nama channel tampil, dan **Test connection** menandai "Consent screen is In production" ✓. Jika tandanya ℹ, hubungkan ulang channel sekali agar Studio bisa memeriksanya.
 - [ ] TikTok: **Test connection** semua ✓ dan mode posting sesuai yang disetujui.
 - [ ] Home: tidak ada peringatan merah tentang koneksi.
 - [ ] Coba satu konten per platform dengan **Post now**, lalu periksa hasilnya di platform. Gunakan materi yang sudah disetujui, karena ini posting sungguhan.
